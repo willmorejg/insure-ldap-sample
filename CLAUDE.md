@@ -33,3 +33,9 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
 ## Conventions
 As in sf-ldap-sync: `final` wherever allowed (not on `@ApplicationScoped` beans), constructor injection, no
 `@Inject` fields, lines within 120 characters, nginx rather than Apache if a proxy is ever needed.
+
+No hard-coded identifiers: claim names, OAuth parameters, grant types and response fields, metadata keys, error
+codes, paths, cookie and header names live in `Constants` (an enum with only `INSTANCE` and `public static final
+String` fields), used through static imports, in tests too. Names used by one class only may be its own
+`private static final` constants. Messages, log text and test data stay literals. Unused catch variables are `_`;
+fields set after construction are `AtomicReference`s, not `volatile` (Sonar S3077).

@@ -1,8 +1,16 @@
 package com.acmeinsurance.sample.web;
 
+import static com.acmeinsurance.sample.Constants.HEADER_CONTENT_TYPE_OPTIONS;
+import static com.acmeinsurance.sample.Constants.HEADER_CSP;
+import static com.acmeinsurance.sample.Constants.HEADER_REFERRER_POLICY;
+import static com.acmeinsurance.sample.Constants.NOSNIFF;
+import static com.acmeinsurance.sample.Constants.NO_REFERRER;
+import static com.acmeinsurance.sample.Constants.NO_STORE;
+
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.container.ContainerResponseFilter;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.ext.Provider;
 
@@ -17,11 +25,11 @@ public final class SecurityHeaders implements ContainerResponseFilter {
     @Override
     public void filter(final ContainerRequestContext req, final ContainerResponseContext res) {
         final MultivaluedMap<String, Object> h = res.getHeaders();
-        h.putSingle("Content-Security-Policy", CSP);
-        h.putSingle("X-Content-Type-Options", "nosniff");
+        h.putSingle(HEADER_CSP, CSP);
+        h.putSingle(HEADER_CONTENT_TYPE_OPTIONS, NOSNIFF);
         // The callback URL carries the code: never send it on in a Referer.
-        h.putSingle("Referrer-Policy", "no-referrer");
+        h.putSingle(HEADER_REFERRER_POLICY, NO_REFERRER);
         // Policies and claims are personal: no caching anywhere.
-        h.putSingle("Cache-Control", "no-store");
+        h.putSingle(HttpHeaders.CACHE_CONTROL, NO_STORE);
     }
 }

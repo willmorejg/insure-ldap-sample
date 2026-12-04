@@ -1,10 +1,25 @@
 package com.acmeinsurance.sample.auth;
 
+import static com.acmeinsurance.sample.Constants.ADDRESS_FORMATTED;
+import static com.acmeinsurance.sample.Constants.ADDRESS_LOCALITY;
+import static com.acmeinsurance.sample.Constants.ADDRESS_POSTAL_CODE;
+import static com.acmeinsurance.sample.Constants.ADDRESS_REGION;
+import static com.acmeinsurance.sample.Constants.ADDRESS_STREET;
+import static com.acmeinsurance.sample.Constants.CLAIM_ADDRESS;
+import static com.acmeinsurance.sample.Constants.CLAIM_EMAIL;
+import static com.acmeinsurance.sample.Constants.CLAIM_NAME;
+import static com.acmeinsurance.sample.Constants.CLAIM_PHONE_NUMBER;
+import static com.acmeinsurance.sample.Constants.CLAIM_POLICIES;
+import static com.acmeinsurance.sample.Constants.CLAIM_PREFERRED_USERNAME;
+import static com.acmeinsurance.sample.Constants.CLAIM_USER_TYPE;
+import static com.acmeinsurance.sample.Constants.TOKEN_TYPE_ACCESS;
+
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.jose4j.jwa.AlgorithmConstraints;
 import org.jose4j.jwk.HttpsJwks;
@@ -34,12 +49,11 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ApplicationScoped
 public class AccessTokenVerifier {
 
-    static final String ACCESS_TOKEN_TYPE = "at+jwt";
     private static final int CLOCK_SKEW_SECONDS = 30;
 
     private final AuthorizationServer server;
     private final SampleConfig cfg;
-    private volatile JwtConsumer consumer;
+    private final AtomicReference<JwtConsumer> consumer = new AtomicReference<>();
 
     public AccessTokenVerifier(final AuthorizationServer server, final SampleConfig cfg) {
         this.server = server;
@@ -57,44 +71,45 @@ public class AccessTokenVerifier {
     }
 
     private JwtConsumer consumer() throws OAuthException {
-        JwtConsumer c = consumer;
+        JwtConsumer c = consumer.get();
         if (c == null) {
             final AuthorizationServer.Metadata md = server.metadata();
             c = new JwtConsumerBuilder()
                     .setVerificationKeyResolver(new HttpsJwksVerificationKeyResolver(new HttpsJwks(md.jwksUri())))
                     .setJwsAlgorithmConstraints(AlgorithmConstraints.ConstraintType.PERMIT,
                             AlgorithmIdentifiers.RSA_USING_SHA256)
-                    .setExpectedType(true, ACCESS_TOKEN_TYPE)
+                    .setExpectedType(true, TOKEN_TYPE_ACCESS)
                     .setExpectedIssuer(md.issuer())
                     .setExpectedAudience(cfg.auth().audience())
                     .setRequireExpirationTime()
                     .setRequireSubject()
                     .setAllowedClockSkewInSeconds(CLOCK_SKEW_SECONDS)
                     .build();
-            consumer = c;
+            consumer.set(c);
         }
         return c;
     }
 
     private static Member member(final JwtClaims c) throws MalformedClaimException {
-        final List<String> policies = c.hasClaim("policies") ? c.getStringListClaimValue("policies") : null;
-        return new Member(c.getSubject(), c.getStringClaimValue("preferred_username"),
-                c.getStringClaimValue("name"), c.getStringClaimValue("email"), c.getStringClaimValue("user_type"),
-                policies == null ? null : List.copyOf(policies), c.getStringClaimValue("phone_number"), address(c),
+        final List<String> policies = c.hasClaim(CLAIM_POLICIES) ? c.getStringListClaimValue(CLAIM_POLICIES) : null;
+        return new Member(c.getSubject(), c.getStringClaimValue(CLAIM_PREFERRED_USERNAME),
+                c.getStringClaimValue(CLAIM_NAME), c.getStringClaimValue(CLAIM_EMAIL),
+                c.getStringClaimValue(CLAIM_USER_TYPE), policies == null ? null : List.copyOf(policies),
+                c.getStringClaimValue(CLAIM_PHONE_NUMBER), address(c),
                 Instant.ofEpochSecond(c.getExpirationTime().getValue()),
                 Collections.unmodifiableMap(new LinkedHashMap<>(c.getClaimsMap())));
     }
 
     /** The address claim: a JSON object of strings, each member optional. */
     private static Member.Address address(final JwtClaims c) throws MalformedClaimException {
-        if (!(c.getClaimValue("address") instanceof final Map<?, ?> a)) {
-            if (c.hasClaim("address")) {
+        if (!(c.getClaimValue(CLAIM_ADDRESS) instanceof final Map<?, ?> a)) {
+            if (c.hasClaim(CLAIM_ADDRESS)) {
                 throw new MalformedClaimException("The address claim is not an object.");
             }
             return null;
         }
-        return new Member.Address(lines(a.get("street_address")), text(a.get("locality")), text(a.get("region")),
-                text(a.get("postal_code")), lines(a.get("formatted")));
+        return new Member.Address(lines(a.get(ADDRESS_STREET)), text(a.get(ADDRESS_LOCALITY)),
+                text(a.get(ADDRESS_REGION)), text(a.get(ADDRESS_POSTAL_CODE)), lines(a.get(ADDRESS_FORMATTED)));
     }
 
     private static List<String> lines(final Object v) {

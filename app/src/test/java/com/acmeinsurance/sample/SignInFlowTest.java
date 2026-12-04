@@ -1,5 +1,27 @@
 package com.acmeinsurance.sample;
 
+import static com.acmeinsurance.sample.Constants.COOKIE_SESSION;
+import static com.acmeinsurance.sample.Constants.HEADER_REFERRER_POLICY;
+import static com.acmeinsurance.sample.Constants.NO_REFERRER;
+import static com.acmeinsurance.sample.Constants.PARAM_CLIENT_ID;
+import static com.acmeinsurance.sample.Constants.PARAM_CODE;
+import static com.acmeinsurance.sample.Constants.PARAM_CODE_CHALLENGE;
+import static com.acmeinsurance.sample.Constants.PARAM_CODE_CHALLENGE_METHOD;
+import static com.acmeinsurance.sample.Constants.PARAM_ERROR;
+import static com.acmeinsurance.sample.Constants.PARAM_REDIRECT_URI;
+import static com.acmeinsurance.sample.Constants.PARAM_RESPONSE_TYPE;
+import static com.acmeinsurance.sample.Constants.PARAM_STATE;
+import static com.acmeinsurance.sample.Constants.PATH_CALLBACK;
+import static com.acmeinsurance.sample.Constants.PATH_LOGIN;
+import static com.acmeinsurance.sample.Constants.PATH_LOGOUT;
+import static com.acmeinsurance.sample.Constants.PATH_POLICIES;
+import static com.acmeinsurance.sample.Constants.PATH_ROOT;
+import static com.acmeinsurance.sample.Constants.PATH_TOKEN;
+import static com.acmeinsurance.sample.Constants.PKCE_METHOD_S256;
+import static com.acmeinsurance.sample.Constants.RESPONSE_TYPE_CODE;
+import static com.acmeinsurance.sample.Constants.TOKEN_TYPE_ACCESS;
+import static com.acmeinsurance.sample.Constants.USER_TYPE_AGENT;
+import static com.acmeinsurance.sample.Constants.USER_TYPE_MEMBER;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
@@ -19,6 +41,7 @@ import org.jose4j.jwt.JwtClaims;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import jakarta.ws.rs.core.HttpHeaders;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
@@ -27,7 +50,7 @@ import io.restassured.response.Response;
 @QuarkusTestResource(FakeTokenService.class)
 class SignInFlowTest {
 
-    private static final String COOKIE = "insure_sample";
+    private static final String PAGE_POLICIES = PATH_ROOT + PATH_POLICIES;
     private static final List<String> DANA = List.of("HO-2026-000101", "PA-2026-000102");
 
     /** The browser's view of /login: where it is sent, and its session cookie. */
@@ -43,148 +66,152 @@ class SignInFlowTest {
     @Test
     void loginSendsTheBrowserToTheTokenServiceWithStateAndPkce() {
         final Started s = start();
-        assertEquals(FakeTokenService.issuer() + "/oauth2/authorize",
+        assertEquals(FakeTokenService.issuer() + FakeTokenService.AUTHORIZE_PATH,
                 s.location().getScheme() + "://" + s.location().getAuthority() + s.location().getPath());
-        assertEquals("code", s.query().get("response_type"));
-        assertEquals(FakeTokenService.CLIENT_ID, s.query().get("client_id"));
-        assertEquals(FakeTokenService.REDIRECT_URI, s.query().get("redirect_uri"));
-        assertEquals("S256", s.query().get("code_challenge_method"));
-        assertEquals(43, s.query().get("code_challenge").length());
-        assertTrue(s.query().get("state").length() >= 16);
+        assertEquals(RESPONSE_TYPE_CODE, s.query().get(PARAM_RESPONSE_TYPE));
+        assertEquals(FakeTokenService.CLIENT_ID, s.query().get(PARAM_CLIENT_ID));
+        assertEquals(FakeTokenService.REDIRECT_URI, s.query().get(PARAM_REDIRECT_URI));
+        assertEquals(PKCE_METHOD_S256, s.query().get(PARAM_CODE_CHALLENGE_METHOD));
+        assertEquals(43, s.query().get(PARAM_CODE_CHALLENGE).length());
+        assertTrue(s.query().get(PARAM_STATE).length() >= 16);
     }
 
     @Test
     void aMemberSeesTheirOwnPoliciesAndNoOneElses() {
-        final String cookie = signIn(FakeTokenService.claims("demo.member1", "member", DANA));
-        given().cookie(COOKIE, cookie).get("/policies").then().statusCode(200)
+        final String cookie = signIn(FakeTokenService.claims("demo.member1", USER_TYPE_MEMBER, DANA));
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES).then().statusCode(200)
                 .body(containsString("HO-2026-000101"), containsString("PA-2026-000102"),
                         not(containsString("PA-2026-000201")), containsString("demo.member1 (test)"));
-        given().cookie(COOKIE, cookie).get("/policies/PA-2026-000102").then().statusCode(200)
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES + "/PA-2026-000102").then().statusCode(200)
                 .body(containsString("Personal auto"), containsString("Collision"));
-        given().cookie(COOKIE, cookie).get("/policies/pa-2026-000102").then().statusCode(200);
-        given().cookie(COOKIE, cookie).get("/policies/PA-2026-000201").then().statusCode(403)
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES + "/pa-2026-000102").then().statusCode(200);
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES + "/PA-2026-000201").then().statusCode(403)
                 .body(containsString("Not one of your policies"), not(containsString("Riley")));
-        given().cookie(COOKIE, cookie).get("/policies/NO-SUCH-1").then().statusCode(403);
-        given().cookie(COOKIE, cookie).get("/token").then().statusCode(200)
-                .body(containsString("at+jwt"), containsString("test-key-1"), containsString("HO-2026-000101"));
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES + "/NO-SUCH-1").then().statusCode(403);
+        given().cookie(COOKIE_SESSION, cookie).get(PATH_ROOT + PATH_TOKEN).then().statusCode(200)
+                .body(containsString(TOKEN_TYPE_ACCESS), containsString("test-key-1"),
+                        containsString("HO-2026-000101"));
     }
 
     @Test
     void theMembersContactDetailsComeFromTheToken() {
         final String cookie = signIn(FakeTokenService.withContact(
-                FakeTokenService.claims("demo.member1", "member", DANA)));
-        given().cookie(COOKIE, cookie).get("/policies").then().statusCode(200)
+                FakeTokenService.claims("demo.member1", USER_TYPE_MEMBER, DANA)));
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES).then().statusCode(200)
                 .body(containsString("My contact details"),
                         containsString("<address>12 Elm Street<br>Apt 4B<br>Columbus, OH 43215-1234</address>"),
                         containsString("+1 614 555 0100"));
-        given().cookie(COOKIE, cookie).get("/token").then().statusCode(200)
+        given().cookie(COOKIE_SESSION, cookie).get(PATH_ROOT + PATH_TOKEN).then().statusCode(200)
                 .body(containsString("street_address"), containsString("Mailing address (OpenID Connect"));
     }
 
     @Test
     void withoutContactClaimsThePageSaysSo() {
-        final String cookie = signIn(FakeTokenService.claims("demo.member2", "member", List.of("PA-2026-000201")));
-        given().cookie(COOKIE, cookie).get("/policies").then().statusCode(200)
+        final String cookie =
+                signIn(FakeTokenService.claims("demo.member2", USER_TYPE_MEMBER, List.of("PA-2026-000201")));
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES).then().statusCode(200)
                 .body(containsString("None on file."), not(containsString("<address>")));
     }
 
     @Test
     void aHeldPolicyWithoutDetailsIsListedButNotShown() {
-        final String cookie = signIn(FakeTokenService.claims("m1", "member", List.of("ZZ-1", "FM-0045678")));
-        given().cookie(COOKIE, cookie).get("/policies").then().statusCode(200)
+        final String cookie = signIn(FakeTokenService.claims("m1", USER_TYPE_MEMBER, List.of("ZZ-1", "FM-0045678")));
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES).then().statusCode(200)
                 .body(containsString("FM-0045678"), containsString("ZZ-1"), containsString("no details"));
-        given().cookie(COOKIE, cookie).get("/policies/ZZ-1").then().statusCode(404);
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES + "/ZZ-1").then().statusCode(404);
     }
 
     @Test
     void anAgentHasNoPoliciesClaimAndIsTurnedAway() {
-        final String cookie = signIn(FakeTokenService.claims("sample.agent", "agent", null));
-        given().cookie(COOKIE, cookie).get("/policies").then().statusCode(403)
+        final String cookie = signIn(FakeTokenService.claims("sample.agent", USER_TYPE_AGENT, null));
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES).then().statusCode(403)
                 .body(containsString("This app is for policyholders"), containsString("(agent)"));
-        given().cookie(COOKIE, cookie).get("/policies/HO-2026-000101").then().statusCode(403);
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES + "/HO-2026-000101").then().statusCode(403);
     }
 
     @Test
     void theCallbackNeedsTheStateThisBrowserWasGiven() {
         final Started s = start();
-        final String code = FakeTokenService.issueCode(s.query().get("code_challenge"),
-                FakeTokenService.claims("demo.member1", "member", DANA));
+        final String code = FakeTokenService.issueCode(s.query().get(PARAM_CODE_CHALLENGE),
+                FakeTokenService.claims("demo.member1", USER_TYPE_MEMBER, DANA));
         callback(s.cookie(), code, "forged-state").then().statusCode(400)
                 .body(containsString("not started here"));
         // The pending sign-in is used up by any answer, so the real state no longer works either.
-        callback(s.cookie(), code, s.query().get("state")).then().statusCode(400);
+        callback(s.cookie(), code, s.query().get(PARAM_STATE)).then().statusCode(400);
         // Without the session cookie there is nothing to match.
-        given().redirects().follow(false).queryParam("code", code).queryParam("state", s.query().get("state"))
-                .get("/callback").then().statusCode(400);
+        given().redirects().follow(false).queryParam(PARAM_CODE, code)
+                .queryParam(PARAM_STATE, s.query().get(PARAM_STATE))
+                .get(PATH_ROOT + PATH_CALLBACK).then().statusCode(400);
     }
 
     @Test
     void aCodeIssuedForAnotherChallengeIsRefusedByTheTokenService() {
         final Started s = start();
         final String code = FakeTokenService.issueCode("some-other-challenge",
-                FakeTokenService.claims("demo.member1", "member", DANA));
-        callback(s.cookie(), code, s.query().get("state")).then().statusCode(400)
+                FakeTokenService.claims("demo.member1", USER_TYPE_MEMBER, DANA));
+        callback(s.cookie(), code, s.query().get(PARAM_STATE)).then().statusCode(400)
                 .body(containsString("refused the sign-in"), containsString("invalid_grant"));
     }
 
     @Test
     void anErrorFromTheTokenServiceIsShown() {
         final Started s = start();
-        given().redirects().follow(false).cookie(COOKIE, s.cookie()).queryParam("error", "access_denied")
-                .queryParam("state", s.query().get("state")).get("/callback")
+        given().redirects().follow(false).cookie(COOKIE_SESSION, s.cookie()).queryParam(PARAM_ERROR, "access_denied")
+                .queryParam(PARAM_STATE, s.query().get(PARAM_STATE)).get(PATH_ROOT + PATH_CALLBACK)
                 .then().statusCode(400).body(containsString("access_denied"));
     }
 
     @Test
     void pagesNeedASignIn() {
-        given().redirects().follow(false).get("/policies").then().statusCode(303)
-                .header("Location", endsWith("/"));
-        given().redirects().follow(false).get("/token").then().statusCode(303);
+        given().redirects().follow(false).get(PAGE_POLICIES).then().statusCode(303)
+                .header(HttpHeaders.LOCATION, endsWith(PATH_ROOT));
+        given().redirects().follow(false).get(PATH_ROOT + PATH_TOKEN).then().statusCode(303);
         given().get("/").then().statusCode(200).body(containsString("Sign in with Acme Insurance"))
                 .header("Content-Security-Policy", containsString("default-src 'none'"))
-                .header("Referrer-Policy", "no-referrer");
+                .header(HEADER_REFERRER_POLICY, NO_REFERRER);
     }
 
     @Test
     void signingOutForgetsTheSession() {
-        final String cookie = signIn(FakeTokenService.claims("demo.member1", "member", DANA));
-        given().redirects().follow(false).cookie(COOKIE, cookie).post("/logout").then().statusCode(303);
-        given().redirects().follow(false).cookie(COOKIE, cookie).get("/policies").then().statusCode(303);
+        final String cookie = signIn(FakeTokenService.claims("demo.member1", USER_TYPE_MEMBER, DANA));
+        given().redirects().follow(false).cookie(COOKIE_SESSION, cookie).post(PATH_ROOT + PATH_LOGOUT).then()
+                .statusCode(303);
+        given().redirects().follow(false).cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES).then().statusCode(303);
     }
 
     @Test
     void anAccessTokenAboutToExpireIsRefreshedAndARefusedRefreshEndsTheSession() {
         FakeTokenService.accessSeconds(30); // inside the minute before expiry: every page refreshes
-        final String cookie = signIn(FakeTokenService.claims("demo.member1", "member", DANA));
+        final String cookie = signIn(FakeTokenService.claims("demo.member1", USER_TYPE_MEMBER, DANA));
         final int before = FakeTokenService.refreshes();
-        given().cookie(COOKIE, cookie).get("/policies").then().statusCode(200)
+        given().cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES).then().statusCode(200)
                 .body(containsString("HO-2026-000101"));
         assertEquals(before + 1, FakeTokenService.refreshes());
 
         FakeTokenService.refuseRefresh(true); // as for a member locked since signing in
-        given().redirects().follow(false).cookie(COOKIE, cookie).get("/policies").then().statusCode(303);
+        given().redirects().follow(false).cookie(COOKIE_SESSION, cookie).get(PAGE_POLICIES).then().statusCode(303);
     }
 
     private static Started start() {
-        final Response r = given().redirects().follow(false).get("/login");
+        final Response r = given().redirects().follow(false).get(PATH_ROOT + PATH_LOGIN);
         assertEquals(303, r.statusCode());
-        final String cookie = r.getCookie(COOKIE);
+        final String cookie = r.getCookie(COOKIE_SESSION);
         assertNotNull(cookie);
-        final URI location = URI.create(r.header("Location"));
+        final URI location = URI.create(r.header(HttpHeaders.LOCATION));
         return new Started(cookie, query(location.getRawQuery()), location);
     }
 
     private static String signIn(final JwtClaims claims) {
         final Started s = start();
-        final String code = FakeTokenService.issueCode(s.query().get("code_challenge"), claims);
-        callback(s.cookie(), code, s.query().get("state")).then().statusCode(303)
-                .header("Location", endsWith("/policies"));
+        final String code = FakeTokenService.issueCode(s.query().get(PARAM_CODE_CHALLENGE), claims);
+        callback(s.cookie(), code, s.query().get(PARAM_STATE)).then().statusCode(303)
+                .header(HttpHeaders.LOCATION, endsWith(PAGE_POLICIES));
         return s.cookie();
     }
 
     private static Response callback(final String cookie, final String code, final String state) {
-        return given().redirects().follow(false).cookie(COOKIE, cookie).queryParam("code", code)
-                .queryParam("state", state).get("/callback");
+        return given().redirects().follow(false).cookie(COOKIE_SESSION, cookie).queryParam(PARAM_CODE, code)
+                .queryParam(PARAM_STATE, state).get(PATH_ROOT + PATH_CALLBACK);
     }
 
     private static Map<String, String> query(final String raw) {

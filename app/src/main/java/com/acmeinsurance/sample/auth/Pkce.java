@@ -1,5 +1,7 @@
 package com.acmeinsurance.sample.auth;
 
+import static com.acmeinsurance.sample.Constants.DIGEST_SHA_256;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -13,7 +15,6 @@ import java.util.Base64;
  */
 public final class Pkce {
 
-    public static final String METHOD = "S256";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Base64.Encoder BASE64URL = Base64.getUrlEncoder().withoutPadding();
 
@@ -28,11 +29,11 @@ public final class Pkce {
     /** BASE64URL(SHA-256(ASCII(verifier))). */
     public static String challenge(final String verifier) {
         try {
-            final byte[] hash = MessageDigest.getInstance("SHA-256")
+            final byte[] hash = MessageDigest.getInstance(DIGEST_SHA_256)
                     .digest(verifier.getBytes(StandardCharsets.US_ASCII));
             return BASE64URL.encodeToString(hash);
         } catch (final NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
+            throw new IllegalStateException(DIGEST_SHA_256 + " is not available", e);
         }
     }
 
