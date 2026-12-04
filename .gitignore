@@ -1,0 +1,33 @@
+# .gitignore for insure-ldap-sample
+
+### Secrets ###
+# The client secret and demo password live in .env; .env.example is the committed template.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+### Gradle and Quarkus ###
+.gradle/
+build/
+.quarkus/
+*.class
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+/app/bin/
+
+### Logs, editors, OS ###
+*.log
+*.swp
+*~
+.idea/
+*.iml
+.vscode/*
+!.vscode/settings.json
+.classpath
+.project
+.settings/
+.factorypath
+.claude/settings.local.json
+.DS_Store

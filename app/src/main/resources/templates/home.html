@@ -1,0 +1,26 @@
+{#include base}
+{#title}Sign in{/title}
+<section class="hero">
+  <h1>Your policies, behind a sign-in you don't keep here</h1>
+  <p>This app has no passwords and no user table. It sends you to the Acme Insurance token service to sign in,
+    gets back a signed access token, and shows you the policies that token lists.</p>
+  <p><a class="button" href="/login">Sign in with Acme Insurance</a></p>
+</section>
+
+<section class="card">
+  <h2>What happens when you sign in</h2>
+  <ol class="steps">
+    <li><strong>This app</strong> makes a random <code>state</code> and a PKCE <code>code_verifier</code>, keeps
+      both in your session, and sends your browser to <code>{tokenService}/oauth2/authorize</code> with the
+      state and the verifier's SHA-256 hash.</li>
+    <li><strong>The token service</strong> shows its login page and checks your password against the directory.
+      This app never sees it.</li>
+    <li>It sends your browser back to <code>/callback</code> with a one-time <code>code</code> and the same state.</li>
+    <li><strong>This app</strong> checks the state, then redeems the code at <code>/oauth2/token</code> with the
+      verifier and its client secret. It gets an access token (a JWT) and a refresh token.</li>
+    <li>It verifies the JWT: RS256 signature against the token service's published keys, type, issuer,
+      audience and expiry. Only then does it believe the <code>policies</code> claim.</li>
+    <li>Your browser only ever holds a session cookie. The tokens stay on this server.</li>
+  </ol>
+</section>
+{/include}

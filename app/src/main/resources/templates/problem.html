@@ -1,0 +1,9 @@
+{#include base}
+{#title}{title}{/title}
+<section class="card problem">
+  <h1>{title}</h1>
+  <p>{message}</p>
+  {#if signIn}<p><a class="button" href="/login">Sign in again</a></p>{/if}
+  {#if member??}<p><a href="/policies">Back to my policies</a></p>{/if}
+</section>
+{/include}

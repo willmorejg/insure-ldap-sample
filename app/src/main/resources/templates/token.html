@@ -1,0 +1,23 @@
+{#include base}
+{#title}My token{/title}
+<h1>My access token</h1>
+<p class="muted">What this app was given, after verifying it. It expires in {secondsLeft} seconds; the app
+  refreshes it a minute before, on your next page. The token itself is never sent to your browser.</p>
+
+<h2>Header</h2>
+<pre class="card code">{header}</pre>
+<p class="muted small"><code>kid</code> picks the key from the token service's JWKS; <code>typ: at+jwt</code>
+  marks an access token (RFC 9068), which the app requires.</p>
+
+<h2>Claims</h2>
+<div class="table-wrap">
+<table class="claims">
+  <thead><tr><th scope="col">Claim</th><th scope="col">Value</th><th scope="col">What it is for</th></tr></thead>
+  <tbody>
+    {#for c in claims}
+    <tr {#if c.name == 'policies'}class="highlight"{/if}><td><code>{c.name}</code></td><td class="value"><code>{c.value}</code></td><td>{c.about}</td></tr>
+    {/for}
+  </tbody>
+</table>
+</div>
+{/include}

@@ -1,0 +1,47 @@
+// A sample member portal: signs members in through the Acme Insurance token service (OAuth 2.0 authorization
+// code + PKCE, as a confidential client), verifies the JWT access token, and shows the member the policies the
+// token lists. It also serves the same data as a Bearer-protected API, to show a resource server.
+plugins {
+    id 'java'
+    id 'io.quarkus'
+}
+
+group = 'com.acmeinsurance'
+version = '0.1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation enforcedPlatform("${quarkusPlatformGroupId}:quarkus-bom:${quarkusPlatformVersion}")
+    implementation 'io.quarkus:quarkus-arc'
+    implementation 'io.quarkus:quarkus-rest'
+    implementation 'io.quarkus:quarkus-rest-jackson'
+    implementation 'io.quarkus:quarkus-rest-qute'
+    // JWT signature and claim checks (the version is managed by the Quarkus BOM).
+    implementation 'org.bitbucket.b_c:jose4j'
+
+    testImplementation 'io.quarkus:quarkus-junit'
+    testImplementation 'io.rest-assured:rest-assured'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-parameters' << '-Xlint:all'
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'java.util.logging.manager', 'org.jboss.logmanager.LogManager'
+    testLogging {
+        events 'failed'
+        exceptionFormat = 'full'
+    }
+}

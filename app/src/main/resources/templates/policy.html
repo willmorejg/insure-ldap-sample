@@ -1,0 +1,24 @@
+{#include base}
+{#title}{policy.number}{/title}
+<p><a href="/policies">← My policies</a></p>
+<h1>{policy.product} <span class="number">{policy.number}</span></h1>
+<dl class="facts card">
+  <div><dt>Insured</dt><dd>{policy.insured}</dd></div>
+  <div><dt>Status</dt><dd>{policy.status}</dd></div>
+  <div><dt>Term</dt><dd>{policy.effective} to {policy.expires}</dd></div>
+  <div><dt>Annual premium</dt><dd>{policy.premium}</dd></div>
+</dl>
+<h2>Coverages</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Coverage</th><th scope="col">Limit</th><th scope="col">Deductible</th></tr></thead>
+  <tbody>
+    {#for c in policy.coverages}
+    <tr><td>{c.name}</td><td>{c.limit}</td><td>{c.deductible}</td></tr>
+    {/for}
+  </tbody>
+</table>
+</div>
+<p class="muted small">This page checks your token on every request: try another member's policy number in the
+  address bar, and it answers 403.</p>
+{/include}

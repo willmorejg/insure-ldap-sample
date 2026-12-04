@@ -1,0 +1,83 @@
+[
+  {
+    "number": "HO-2026-000101",
+    "product": "Homeowners",
+    "insured": "Dana Member",
+    "status": "In force",
+    "effective": "2026-03-01",
+    "expires": "2027-03-01",
+    "annualPremium": 1284.00,
+    "coverages": [
+      { "name": "Dwelling", "limit": "$420,000", "deductible": "$1,000" },
+      { "name": "Personal property", "limit": "$210,000", "deductible": "$1,000" },
+      { "name": "Personal liability", "limit": "$300,000", "deductible": "None" }
+    ]
+  },
+  {
+    "number": "PA-2026-000102",
+    "product": "Personal auto",
+    "insured": "Dana Member",
+    "status": "In force",
+    "effective": "2026-07-15",
+    "expires": "2027-01-15",
+    "annualPremium": 1712.50,
+    "coverages": [
+      { "name": "Bodily injury liability", "limit": "$100,000 / $300,000", "deductible": "None" },
+      { "name": "Collision", "limit": "Actual cash value", "deductible": "$500" },
+      { "name": "Comprehensive", "limit": "Actual cash value", "deductible": "$250" }
+    ]
+  },
+  {
+    "number": "PA-2026-000201",
+    "product": "Personal auto",
+    "insured": "Riley Member",
+    "status": "In force",
+    "effective": "2026-05-01",
+    "expires": "2027-05-01",
+    "annualPremium": 968.00,
+    "coverages": [
+      { "name": "Bodily injury liability", "limit": "$50,000 / $100,000", "deductible": "None" },
+      { "name": "Collision", "limit": "Actual cash value", "deductible": "$1,000" }
+    ]
+  },
+  {
+    "number": "PA-0012345",
+    "product": "Personal auto",
+    "insured": "Mary Miller",
+    "status": "In force",
+    "effective": "2026-02-01",
+    "expires": "2027-02-01",
+    "annualPremium": 1105.00,
+    "coverages": [
+      { "name": "Bodily injury liability", "limit": "$100,000 / $300,000", "deductible": "None" },
+      { "name": "Collision", "limit": "Actual cash value", "deductible": "$500" }
+    ]
+  },
+  {
+    "number": "HO-0098765",
+    "product": "Homeowners",
+    "insured": "Mary Miller",
+    "status": "In force",
+    "effective": "2026-04-10",
+    "expires": "2027-04-10",
+    "annualPremium": 1530.00,
+    "coverages": [
+      { "name": "Dwelling", "limit": "$385,000", "deductible": "$2,500" },
+      { "name": "Personal liability", "limit": "$500,000", "deductible": "None" }
+    ]
+  },
+  {
+    "number": "FM-0045678",
+    "product": "Farm",
+    "insured": "Sam Yoder",
+    "status": "In force",
+    "effective": "2026-01-01",
+    "expires": "2027-01-01",
+    "annualPremium": 4210.00,
+    "coverages": [
+      { "name": "Farm dwelling", "limit": "$350,000", "deductible": "$2,500" },
+      { "name": "Barns and outbuildings", "limit": "$600,000", "deductible": "$5,000" },
+      { "name": "Farm liability", "limit": "$1,000,000", "deductible": "None" }
+    ]
+  }
+]

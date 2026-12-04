@@ -1,0 +1,20 @@
+# The sample member portal, apart from sf-ldap-sync. Start sf-ldap-sync first (its token service on
+# http://localhost:8080), run scripts/setup-ldap.sh once, then:
+#   podman-compose up --build -d
+# and open http://localhost:8086/.
+
+services:
+  sample:
+    build: .
+    # Host networking: the app reaches the token service at the same http://localhost:8080 the browser uses,
+    # which must also be the tokens' issuer. The app itself listens on 127.0.0.1 only.
+    network_mode: host
+    environment:
+      SAMPLE_HOST: 127.0.0.1
+      SAMPLE_PORT: 8086
+      SAMPLE_PUBLIC_URL: http://localhost:8086
+      AUTH_SERVER_URL: ${AUTH_SERVER_URL:-http://localhost:8080}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:-acmeinsurance}
+      SAMPLE_CLIENT_ID: insure-sample
+      SAMPLE_CLIENT_SECRET: ${SAMPLE_CLIENT_SECRET:?set in .env}
+    restart: unless-stopped

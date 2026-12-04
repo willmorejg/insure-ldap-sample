@@ -1,0 +1,13 @@
+# The sample as a confidential OAuth client of the Acme Insurance token service: authorization code (with PKCE)
+# and refresh tokens. scripts/setup-ldap.sh adds it as the rootdn and puts SAMPLE_CLIENT_SECRET (from .env) in
+# place of the placeholder on the way in, so the secret never lands in a file; slapd hashes it.
+# The redirect URI must match sample.public-url + /callback exactly.
+dn: cn=insure-sample,ou=oauth-clients,ou=services,dc=acmeinsurance,dc=com
+objectClass: acmeOAuthClient
+cn: insure-sample
+displayName: Insure sample member portal
+acmeRedirectUri: http://localhost:8086/callback
+acmeGrantType: authorization_code
+acmeGrantType: refresh_token
+userPassword: __SAMPLE_CLIENT_SECRET__
+pwdPolicySubentry: cn=oauth-clients,ou=policies,dc=acmeinsurance,dc=com

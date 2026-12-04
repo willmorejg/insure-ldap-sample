@@ -1,0 +1,28 @@
+{#include base}
+{#title}My policies{/title}
+<h1>My policies</h1>
+<p class="muted">Shown because your access token's <code>policies</code> claim lists
+  {#if member.policies.size == 1}one policy{#else}{member.policies.size} policies{/if}.
+  <a href="/token">See the token</a>.</p>
+
+{#if held.policies.isEmpty && held.withoutDetails.isEmpty}
+<p class="card">Your token lists no policies. An administrator adds them to your directory entry
+  (<code>acmePolicyNumber</code>); sign out and in again to get a new token.</p>
+{/if}
+
+<div class="grid">
+  {#for p in held.policies}
+  <a class="card policy" href="/policies/{p.number}">
+    <span class="product">{p.product}</span>
+    <span class="number">{p.number}</span>
+    <span class="status {#if p.status == 'In force'}ok{/if}">{p.status}</span>
+    <span class="muted small">{p.effective} to {p.expires}</span>
+  </a>
+  {/for}
+</div>
+
+{#if !held.withoutDetails.isEmpty}
+<p class="muted small">Also on your token, with no details in this sample:
+  {#for n in held.withoutDetails}<code>{n}</code>{#if n_hasNext}, {/if}{/for}.</p>
+{/if}
+{/include}

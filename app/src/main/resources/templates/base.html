@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{#insert title}Member portal{/} · Insure sample</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">◆</span> Insure sample <small>member portal</small></a>
+    {#if member??}
+    <nav aria-label="Main">
+      <a href="/policies">My policies</a>
+      <a href="/token">My token</a>
+      <span class="who">{member.name ?: member.username}</span>
+      <form method="post" action="/logout"><button type="submit" class="link">Sign out</button></form>
+    </nav>
+    {/if}
+  </header>
+  <main>
+    {#insert}{/}
+  </main>
+  <footer>A sample of OAuth 2.0 and JWT access tokens with the Acme Insurance token service. Not a real insurer.</footer>
+</body>
+</html>
