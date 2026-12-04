@@ -106,6 +106,16 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
         return c;
     }
 
+    /** Adds the contact claims the token service gives members: phone_number and an OIDC address. */
+    public static JwtClaims withContact(final JwtClaims c) {
+        c.setClaim("phone_number", "+1 614 555 0100");
+        c.setClaim("address", Map.of(
+                "formatted", "12 Elm Street\nApt 4B\nColumbus, OH 43215-1234",
+                "street_address", "12 Elm Street\nApt 4B",
+                "locality", "Columbus", "region", "OH", "postal_code", "43215-1234"));
+        return c;
+    }
+
     /** Signs claims with the published key (or another key, to test a forged token). */
     public static String sign(final JwtClaims claims, final String type, final RsaJsonWebKey with) {
         try {

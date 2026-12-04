@@ -48,6 +48,10 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 h1 .number { font-size: 1.1rem; margin-left: 6px; }
 .status { font-size: .875rem; }
 .status.ok { color: var(--ok); }
+.contact { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; }
+.contact p, .contact address { margin: 2px 0 0; font-style: normal; font-weight: 600; overflow-wrap: anywhere; }
+.contact p.muted { font-weight: 400; }
+.label { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 16px 0; }
 .facts div { min-width: 0; }
 .facts dt { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }

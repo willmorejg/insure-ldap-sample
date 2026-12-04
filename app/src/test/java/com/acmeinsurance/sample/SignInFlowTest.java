@@ -70,6 +70,25 @@ class SignInFlowTest {
     }
 
     @Test
+    void theMembersContactDetailsComeFromTheToken() {
+        final String cookie = signIn(FakeTokenService.withContact(
+                FakeTokenService.claims("demo.member1", "member", DANA)));
+        given().cookie(COOKIE, cookie).get("/policies").then().statusCode(200)
+                .body(containsString("My contact details"),
+                        containsString("<address>12 Elm Street<br>Apt 4B<br>Columbus, OH 43215-1234</address>"),
+                        containsString("+1 614 555 0100"));
+        given().cookie(COOKIE, cookie).get("/token").then().statusCode(200)
+                .body(containsString("street_address"), containsString("Mailing address (OpenID Connect"));
+    }
+
+    @Test
+    void withoutContactClaimsThePageSaysSo() {
+        final String cookie = signIn(FakeTokenService.claims("demo.member2", "member", List.of("PA-2026-000201")));
+        given().cookie(COOKIE, cookie).get("/policies").then().statusCode(200)
+                .body(containsString("None on file."), not(containsString("<address>")));
+    }
+
+    @Test
     void aHeldPolicyWithoutDetailsIsListedButNotShown() {
         final String cookie = signIn(FakeTokenService.claims("m1", "member", List.of("ZZ-1", "FM-0045678")));
         given().cookie(COOKIE, cookie).get("/policies").then().statusCode(200)

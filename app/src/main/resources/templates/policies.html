@@ -21,6 +21,28 @@
   {/for}
 </div>
 
+<h2>My contact details</h2>
+<section class="card contact" aria-label="My contact details">
+  {#if member.address}
+  <div>
+    <span class="label">Mailing address</span>
+    <address>{#for l in member.address.formatted}{l}{#if l_hasNext}<br>{/if}{/for}</address>
+  </div>
+  {#else}
+  <div><span class="label">Mailing address</span><p class="muted">None on file.</p></div>
+  {/if}
+  <div>
+    <span class="label">Phone</span>
+    <p>{member.phone ?: 'None on file.'}</p>
+  </div>
+  <div>
+    <span class="label">Email</span>
+    <p>{member.email ?: 'None on file.'}</p>
+  </div>
+</section>
+<p class="muted small">From your access token's <code>address</code>, <code>phone_number</code> and
+  <code>email</code> claims. To change them, contact us: the directory is kept by Acme Insurance.</p>
+
 {#if !held.withoutDetails.isEmpty}
 <p class="muted small">Also on your token, with no details in this sample:
   {#for n in held.withoutDetails}<code>{n}</code>{#if n_hasNext}, {/if}{/for}.</p>

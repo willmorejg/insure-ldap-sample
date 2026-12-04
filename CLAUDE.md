@@ -6,10 +6,13 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
 
 ## State (2026-12-04)
 - `app/`: Quarkus 3.40.1, Java 25, Gradle 9.9.1 wrapper (Groovy DSL). Build with
-  `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew build`: 21 tests against `FakeTokenService`.
+  `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew build`: 24 tests against `FakeTokenService`.
 - Run end to end on 2026-12-04 against the live sf-ldap-sync stack: sign-in as both demo members in headless
   Chromium (desktop and 390px), 403 on the other member's policy, token page, sign-out; `/api/policies` with a
   real token from `demo-app` (200, 403 `insufficient_scope`, 401 `invalid_token`).
+- Contact details (2026-12-04): the policies page shows the `phone_number` and OIDC `address` claims, which the
+  token service adds for members and "other" users (`auth.claims.contact-for` there). The demo members carry a
+  phone and a mailing address; needs sf-ldap-sync's `2026-12-04-add-mailing-address.sh` on older servers.
 
 ## Rules
 - The app trusts only verified access tokens: RS256 from the JWKS, `typ at+jwt`, `iss` = `AUTH_SERVER_URL`,

@@ -12,11 +12,22 @@ import java.util.Map;
  * @param username  preferred_username (uid)
  * @param userType  user_type: member, agent, internal or other
  * @param policies  the policies claim; null when the token has none (agents and internal users)
+ * @param phone     phone_number; null when the token has none
+ * @param address   the address claim (OpenID Connect); null when the token has none
  * @param expiresAt exp
  * @param claims    every claim, for the token page
  */
 public record Member(String subject, String username, String name, String email, String userType,
-                     List<String> policies, Instant expiresAt, Map<String, Object> claims) {
+                     List<String> policies, String phone, Address address, Instant expiresAt,
+                     Map<String, Object> claims) {
+
+    /**
+     * The mailing address, as the token service sends it (OpenID Connect Core, section 5.1.2): street_address
+     * holds line 1 and line 2 separated by a newline; formatted is the whole address, ready to print.
+     */
+    public record Address(List<String> lines, String locality, String region, String postalCode,
+                          List<String> formatted) {
+    }
 
     /**
      * Authorization, part 1: the token service puts a policies claim only in tokens of user types that hold

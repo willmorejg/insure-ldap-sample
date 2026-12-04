@@ -1,7 +1,9 @@
 # Two members (insureds) for the sample. A member's policies are acmePolicyNumber values on their entry: the
 # token service copies them into the access token's "policies" claim, and the sample shows only those.
 # Each has a policy the other cannot see. scripts/setup-ldap.sh sets DEMO_MEMBER_PASSWORD (from .env) on the way
-# in. No acmeSource: they are hand-made entries, which no sync changes.
+# in. No acmeSource: they are hand-made entries, which no sync changes. Their phone and mailing address reach
+# the sample as the token's phone_number and address claims (street is line 1, acmeAddressLine2 line 2; the
+# directory takes a ZIP code as 12345 or 12345-6789).
 dn: uid=demo.member1,ou=members,ou=people,dc=acmeinsurance,dc=com
 objectClass: inetOrgPerson
 objectClass: acmeUser
@@ -12,6 +14,12 @@ givenName: Dana
 sn: Member
 displayName: Dana Member
 mail: dana.member@example.com
+telephoneNumber: +1 614 555 0101
+street: 12 Elm Street
+acmeAddressLine2: Apt 4B
+l: Columbus
+st: OH
+postalCode: 43215-1234
 acmeUserType: member
 acmePolicyNumber: HO-2026-000101
 acmePolicyNumber: PA-2026-000102
@@ -27,6 +35,11 @@ givenName: Riley
 sn: Member
 displayName: Riley Member
 mail: riley.member@example.com
+telephoneNumber: +1 513 555 0102
+street: 400 Vine Street
+l: Cincinnati
+st: OH
+postalCode: 45202
 acmeUserType: member
 acmePolicyNumber: PA-2026-000201
 userPassword: __DEMO_MEMBER_PASSWORD__

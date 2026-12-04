@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.jose4j.jwa.AlgorithmConstraints;
 import org.jose4j.jwk.HttpsJwks;
@@ -79,8 +80,29 @@ public class AccessTokenVerifier {
         final List<String> policies = c.hasClaim("policies") ? c.getStringListClaimValue("policies") : null;
         return new Member(c.getSubject(), c.getStringClaimValue("preferred_username"),
                 c.getStringClaimValue("name"), c.getStringClaimValue("email"), c.getStringClaimValue("user_type"),
-                policies == null ? null : List.copyOf(policies),
+                policies == null ? null : List.copyOf(policies), c.getStringClaimValue("phone_number"), address(c),
                 Instant.ofEpochSecond(c.getExpirationTime().getValue()),
                 Collections.unmodifiableMap(new LinkedHashMap<>(c.getClaimsMap())));
+    }
+
+    /** The address claim: a JSON object of strings, each member optional. */
+    private static Member.Address address(final JwtClaims c) throws MalformedClaimException {
+        if (!(c.getClaimValue("address") instanceof final Map<?, ?> a)) {
+            if (c.hasClaim("address")) {
+                throw new MalformedClaimException("The address claim is not an object.");
+            }
+            return null;
+        }
+        return new Member.Address(lines(a.get("street_address")), text(a.get("locality")), text(a.get("region")),
+                text(a.get("postal_code")), lines(a.get("formatted")));
+    }
+
+    private static List<String> lines(final Object v) {
+        final String s = text(v);
+        return s == null ? List.of() : s.lines().filter(l -> !l.isBlank()).toList();
+    }
+
+    private static String text(final Object v) {
+        return v instanceof final String s && !s.isBlank() ? s : null;
     }
 }

@@ -20,6 +20,8 @@ final class ClaimNotes {
             Map.entry("given_name", "First name."),
             Map.entry("family_name", "Last name."),
             Map.entry("email", "Email, from the directory."),
+            Map.entry("phone_number", "Phone (telephoneNumber), for members and other users."),
+            Map.entry("address", "Mailing address (OpenID Connect address claim), for members and other users."),
             Map.entry("user_type", "member, agent, internal or other. Decides which grant claims follow."),
             Map.entry("policies", "The policies this member may see (acmePolicyNumber). The app shows only these."),
             Map.entry("features", "Feature permissions; agents, internal and other users only."),

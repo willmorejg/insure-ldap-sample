@@ -90,6 +90,13 @@ class PolicyApiTest {
     }
 
     @Test
+    void anAddressClaimThatIsNotAnObjectIsRefused() {
+        final JwtClaims c = dana();
+        c.setClaim("address", "12 Elm Street");
+        refused(FakeTokenService.sign(c));
+    }
+
+    @Test
     void garbageIsRefused() {
         refused("not-a-jwt");
     }

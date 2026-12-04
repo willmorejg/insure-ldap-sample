@@ -34,17 +34,22 @@ It runs on its own (its own Gradle build, image and compose file) and needs sf-l
    ```
 5. Open http://localhost:8086/ and sign in as `demo.member1` or `demo.member2` with `DEMO_MEMBER_PASSWORD`.
 
-| Member | Policies (`acmePolicyNumber`) |
-|---|---|
-| `demo.member1` (Dana Member) | HO-2026-000101, PA-2026-000102 |
-| `demo.member2` (Riley Member) | PA-2026-000201 |
+| Member | Policies (`acmePolicyNumber`) | Mailing address |
+|---|---|---|
+| `demo.member1` (Dana Member) | HO-2026-000101, PA-2026-000102 | 12 Elm Street, Apt 4B, Columbus, OH 43215-1234 |
+| `demo.member2` (Riley Member) | PA-2026-000201 | 400 Vine Street, Cincinnati, OH 45202 |
 
 Try opening the other member's policy in the address bar (http://localhost:8086/policies/PA-2026-000201 as
 demo.member1): it answers 403. **My token** shows every claim of the access token, with what each is for.
 `policies.json` also has details for the CSV sample members of sf-ldap-sync (`m100001`, `m100002`), if they
 have been loaded and given passwords.
 
-To change what a member sees, change `acmePolicyNumber` on their entry (InsureDirectory or phpLDAPadmin). The
+**My contact details** on the policies page shows the member's phone and mailing address. They too come from
+the token: the token service adds the OpenID Connect `phone_number` and `address` claims (`formatted`,
+`street_address`, `locality`, `region`, `postal_code`) for members and "other" users, from `telephoneNumber`,
+`street`, `acmeAddressLine2`, `l`, `st` and `postalCode`. The app asks the directory nothing.
+
+To change what a member sees, change `acmePolicyNumber` (or the address) on their entry (InsureDirectory or phpLDAPadmin). The
 next access token carries the change: on a refresh (within 15 minutes) or the next sign-in.
 
 Without containers: `cd app && ./gradlew quarkusDev` (Java 25: `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64`),
@@ -161,11 +166,12 @@ URL, and the session cookie gets `Secure` automatically when `SAMPLE_PUBLIC_URL`
 
 ## Tests
 
-`cd app && ./gradlew build` runs 21 tests against `FakeTokenService`, a JDK HTTP server that publishes metadata
+`cd app && ./gradlew build` runs 24 tests against `FakeTokenService`, a JDK HTTP server that publishes metadata
 and a JWKS and checks the client secret, redirect URI and PKCE verifier as the real token service does. They
 cover the redirect to the login page, state and PKCE failures, a member seeing only their policies, an agent
 turned away, refresh before expiry and a refused refresh, and the API refusing forged, unsigned, expired,
-wrong-issuer, wrong-audience and refresh-type tokens.
+wrong-issuer, wrong-audience and refresh-type tokens, and the contact details shown from the `phone_number` and
+`address` claims (and an `address` claim that is not an object refused).
 
 ## What a production app would add
 
