@@ -63,14 +63,14 @@ sequenceDiagram
     participant L as OpenLDAP
 
     B->>S: GET /login
-    S->>S: new session; random state; PKCE verifier, challenge = S256(verifier)
+    S->>S: new session, random state, PKCE verifier and challenge = S256(verifier)
     S-->>B: 303 to T /oauth2/authorize?client_id=insure-sample&redirect_uri&state&code_challenge (+ session cookie)
-    B->>T: login page; username and password
+    B->>T: login page: username and password
     T->>L: bind as the member (password policy applies)
     T-->>B: 303 to S /callback?code&state
     B->>S: GET /callback?code&state (with the session cookie)
     S->>S: state matches this session's (one use, 10 minutes)
-    S->>T: POST /oauth2/token: code, redirect_uri, code_verifier; client secret (HTTP Basic)
+    S->>T: POST /oauth2/token: code, redirect_uri, code_verifier, client secret (HTTP Basic)
     T-->>S: access_token (JWT, 15 min) + refresh_token
     S->>T: GET /oauth2/jwks (first time, or for an unknown kid)
     S->>S: verify: RS256 signature, typ at+jwt, iss, aud, exp
