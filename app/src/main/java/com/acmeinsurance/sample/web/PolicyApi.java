@@ -1,5 +1,19 @@
 package com.acmeinsurance.sample.web;
 
+import static com.acmeinsurance.sample.Constants.ERROR_INSUFFICIENT_SCOPE;
+import static com.acmeinsurance.sample.Constants.ERROR_INVALID_REQUEST;
+import static com.acmeinsurance.sample.Constants.ERROR_INVALID_TOKEN;
+import static com.acmeinsurance.sample.Constants.ERROR_NOT_FOUND;
+import static com.acmeinsurance.sample.Constants.JSON_ERROR;
+import static com.acmeinsurance.sample.Constants.JSON_ERROR_DESCRIPTION;
+import static com.acmeinsurance.sample.Constants.JSON_MEMBER;
+import static com.acmeinsurance.sample.Constants.JSON_POLICIES;
+import static com.acmeinsurance.sample.Constants.JSON_WITHOUT_DETAILS;
+import static com.acmeinsurance.sample.Constants.PATH_API_POLICIES;
+import static com.acmeinsurance.sample.Constants.PATH_PARAM_NUMBER;
+import static com.acmeinsurance.sample.Constants.REALM;
+import static com.acmeinsurance.sample.Constants.SCHEME_BEARER;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -24,12 +38,14 @@ import jakarta.ws.rs.core.Response;
  * <pre>curl -H "Authorization: Bearer $TOKEN" http://localhost:8086/api/policies</pre>
  * 401 when the token is missing or does not verify, 403 when it verifies but does not grant the policy.
  */
-@Path("/api/policies")
+@Path(PATH_API_POLICIES)
 @Produces(MediaType.APPLICATION_JSON)
 public final class PolicyApi {
 
-    private static final String BEARER = "Bearer ";
-    private static final String REALM = "Bearer realm=\"insure-sample\"";
+    private static final String BEARER = SCHEME_BEARER + " ";
+    /** The WWW-Authenticate challenge (RFC 6750, section 3), before any error attributes. */
+    private static final String CHALLENGE = SCHEME_BEARER + " realm=\"" + REALM + "\"";
+    private static final String NO_POLICIES = "The token has no policies claim.";
 
     private final AccessTokenVerifier verifier;
     private final PolicyService policies;
@@ -44,13 +60,13 @@ public final class PolicyApi {
         try {
             final Member m = authenticate(authorization);
             if (!m.holdsPolicies()) {
-                return insufficientScope("The token has no policies claim.");
+                return insufficientScope(NO_POLICIES);
             }
             final PolicyService.Held held = policies.heldBy(m);
             final Map<String, Object> body = new LinkedHashMap<>();
-            body.put("member", m.username());
-            body.put("policies", held.policies());
-            body.put("withoutDetails", held.withoutDetails());
+            body.put(JSON_MEMBER, m.username());
+            body.put(JSON_POLICIES, held.policies());
+            body.put(JSON_WITHOUT_DETAILS, held.withoutDetails());
             return Response.ok(body).build();
         } catch (final Unauthorized e) {
             return e.response();
@@ -58,9 +74,9 @@ public final class PolicyApi {
     }
 
     @GET
-    @Path("{number}")
+    @Path("{" + PATH_PARAM_NUMBER + "}")
     public Response one(@HeaderParam(HttpHeaders.AUTHORIZATION) final String authorization,
-                        @PathParam("number") final String number) {
+                        @PathParam(PATH_PARAM_NUMBER) final String number) {
         try {
             final PolicyService.Lookup found = policies.lookup(authenticate(authorization), number);
             if (found.policy().isPresent()) {
@@ -68,10 +84,10 @@ public final class PolicyApi {
                 return Response.ok(p).build();
             }
             return switch (found.refusal()) {
-                case NOT_A_POLICYHOLDER -> insufficientScope("The token has no policies claim.");
+                case NOT_A_POLICYHOLDER -> insufficientScope(NO_POLICIES);
                 case NOT_HELD -> insufficientScope("Policy " + number + " is not in the token's policies claim.");
                 case UNKNOWN -> Response.status(Response.Status.NOT_FOUND)
-                        .entity(error("not_found", "No details for policy " + number + ".")).build();
+                        .entity(error(ERROR_NOT_FOUND, "No details for policy " + number + ".")).build();
             };
         } catch (final Unauthorized e) {
             return e.response();
@@ -81,25 +97,30 @@ public final class PolicyApi {
     private Member authenticate(final String authorization) throws Unauthorized {
         if (authorization == null || !authorization.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
             // No credentials at all: RFC 6750 section 3.1 says to send no error code.
-            throw new Unauthorized(REALM, error("invalid_request", "An access token is required."));
+            throw new Unauthorized(CHALLENGE, error(ERROR_INVALID_REQUEST, "An access token is required."));
         }
         try {
             return verifier.verify(authorization.substring(BEARER.length()).trim());
-        } catch (final InvalidTokenException e) {
+        } catch (final InvalidTokenException _) {
             final String description = "The access token is not valid.";
-            throw new Unauthorized(REALM + ", error=\"invalid_token\", error_description=\"" + description + "\"",
-                    error("invalid_token", description));
+            throw new Unauthorized(challenge(ERROR_INVALID_TOKEN) + ", " + JSON_ERROR_DESCRIPTION + "=\"" + description
+                    + "\"", error(ERROR_INVALID_TOKEN, description));
         }
     }
 
     private static Response insufficientScope(final String description) {
         return Response.status(Response.Status.FORBIDDEN)
-                .header(HttpHeaders.WWW_AUTHENTICATE, REALM + ", error=\"insufficient_scope\"")
-                .entity(error("insufficient_scope", description)).build();
+                .header(HttpHeaders.WWW_AUTHENTICATE, challenge(ERROR_INSUFFICIENT_SCOPE))
+                .entity(error(ERROR_INSUFFICIENT_SCOPE, description)).build();
+    }
+
+    /** The challenge with an error code: Bearer realm="insure-sample", error="invalid_token". */
+    private static String challenge(final String error) {
+        return CHALLENGE + ", " + JSON_ERROR + "=\"" + error + "\"";
     }
 
     private static Map<String, String> error(final String code, final String description) {
-        return Map.of("error", code, "error_description", description);
+        return Map.of(JSON_ERROR, code, JSON_ERROR_DESCRIPTION, description);
     }
 
     /** A 401 with its WWW-Authenticate challenge. */
@@ -109,7 +130,7 @@ public final class PolicyApi {
         private final transient Response response;
 
         Unauthorized(final String challenge, final Map<String, String> body) {
-            super(body.get("error"), null, false, false);
+            super(body.get(JSON_ERROR), null, false, false);
             this.response = Response.status(Response.Status.UNAUTHORIZED)
                     .header(HttpHeaders.WWW_AUTHENTICATE, challenge).entity(body).build();
         }

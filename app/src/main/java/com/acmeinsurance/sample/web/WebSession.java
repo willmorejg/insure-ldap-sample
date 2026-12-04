@@ -1,6 +1,7 @@
 package com.acmeinsurance.sample.web;
 
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.acmeinsurance.sample.auth.Member;
 import com.acmeinsurance.sample.auth.Tokens;
@@ -20,8 +21,8 @@ final class WebSession {
     }
 
     private final String id;
-    private volatile PendingSignIn pending;
-    private volatile SignedIn signedIn;
+    private final AtomicReference<PendingSignIn> pending = new AtomicReference<>();
+    private final AtomicReference<SignedIn> signedIn = new AtomicReference<>();
     private volatile Instant lastSeen = Instant.now();
 
     WebSession(final String id) {
@@ -33,19 +34,19 @@ final class WebSession {
     }
 
     PendingSignIn pending() {
-        return pending;
+        return pending.get();
     }
 
     void pending(final PendingSignIn p) {
-        pending = p;
+        pending.set(p);
     }
 
     SignedIn signedIn() {
-        return signedIn;
+        return signedIn.get();
     }
 
     void signedIn(final SignedIn s) {
-        signedIn = s;
+        signedIn.set(s);
     }
 
     Instant lastSeen() {

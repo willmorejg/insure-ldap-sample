@@ -1,9 +1,13 @@
 package com.acmeinsurance.sample;
 
+import static com.acmeinsurance.sample.Constants.CONFIG_PREFIX;
+import static com.acmeinsurance.sample.Constants.PATH_CALLBACK;
+import static com.acmeinsurance.sample.Constants.PATH_ROOT;
+
 import io.smallrye.config.ConfigMapping;
 
 /** Settings from application.properties (sample.*). */
-@ConfigMapping(prefix = "sample")
+@ConfigMapping(prefix = CONFIG_PREFIX)
 public interface SampleConfig {
 
     /** This app's address as the browser sees it; the redirect URI is {publicUrl}/callback. */
@@ -27,6 +31,6 @@ public interface SampleConfig {
     }
 
     default String redirectUri() {
-        return publicUrl() + "/callback";
+        return publicUrl() + PATH_ROOT + PATH_CALLBACK;
     }
 }

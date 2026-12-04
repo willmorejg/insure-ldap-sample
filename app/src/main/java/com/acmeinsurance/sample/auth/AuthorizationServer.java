@@ -1,5 +1,33 @@
 package com.acmeinsurance.sample.auth;
 
+import static com.acmeinsurance.sample.Constants.ERROR_INVALID_METADATA;
+import static com.acmeinsurance.sample.Constants.ERROR_SERVER_ERROR;
+import static com.acmeinsurance.sample.Constants.GRANT_TYPE_AUTHORIZATION_CODE;
+import static com.acmeinsurance.sample.Constants.GRANT_TYPE_REFRESH_TOKEN;
+import static com.acmeinsurance.sample.Constants.JSON_ACCESS_TOKEN;
+import static com.acmeinsurance.sample.Constants.JSON_ERROR;
+import static com.acmeinsurance.sample.Constants.JSON_ERROR_DESCRIPTION;
+import static com.acmeinsurance.sample.Constants.JSON_EXPIRES_IN;
+import static com.acmeinsurance.sample.Constants.JSON_REFRESH_TOKEN;
+import static com.acmeinsurance.sample.Constants.META_AUTHORIZATION_ENDPOINT;
+import static com.acmeinsurance.sample.Constants.META_ISSUER;
+import static com.acmeinsurance.sample.Constants.META_JWKS_URI;
+import static com.acmeinsurance.sample.Constants.META_TOKEN_ENDPOINT;
+import static com.acmeinsurance.sample.Constants.PARAM_CLIENT_ID;
+import static com.acmeinsurance.sample.Constants.PARAM_CODE;
+import static com.acmeinsurance.sample.Constants.PARAM_CODE_CHALLENGE;
+import static com.acmeinsurance.sample.Constants.PARAM_CODE_CHALLENGE_METHOD;
+import static com.acmeinsurance.sample.Constants.PARAM_CODE_VERIFIER;
+import static com.acmeinsurance.sample.Constants.PARAM_GRANT_TYPE;
+import static com.acmeinsurance.sample.Constants.PARAM_REDIRECT_URI;
+import static com.acmeinsurance.sample.Constants.PARAM_REFRESH_TOKEN;
+import static com.acmeinsurance.sample.Constants.PARAM_RESPONSE_TYPE;
+import static com.acmeinsurance.sample.Constants.PARAM_STATE;
+import static com.acmeinsurance.sample.Constants.PKCE_METHOD_S256;
+import static com.acmeinsurance.sample.Constants.RESPONSE_TYPE_CODE;
+import static com.acmeinsurance.sample.Constants.SCHEME_BASIC;
+import static com.acmeinsurance.sample.Constants.WELL_KNOWN_METADATA;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -12,6 +40,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import com.acmeinsurance.sample.SampleConfig;
@@ -19,6 +48,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MediaType;
 
 /**
  * The app's side of OAuth 2.0 with the token service: where to send the browser, and the back-channel calls
@@ -33,12 +64,11 @@ public class AuthorizationServer {
     }
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
-    private static final String FORM = "application/x-www-form-urlencoded";
 
     private final SampleConfig cfg;
     private final ObjectMapper json;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
-    private volatile Metadata metadata;
+    private final AtomicReference<Metadata> metadata = new AtomicReference<>();
 
     public AuthorizationServer(final SampleConfig cfg, final ObjectMapper json) {
         this.cfg = cfg;
@@ -51,16 +81,16 @@ public class AuthorizationServer {
      * later checked against it.
      */
     public Metadata metadata() throws OAuthException {
-        Metadata m = metadata;
+        Metadata m = metadata.get();
         if (m == null) {
-            final JsonNode doc = get(cfg.auth().serverUrl() + "/.well-known/oauth-authorization-server");
-            m = new Metadata(doc.path("issuer").asText(), doc.path("authorization_endpoint").asText(),
-                    doc.path("token_endpoint").asText(), doc.path("jwks_uri").asText());
+            final JsonNode doc = get(cfg.auth().serverUrl() + WELL_KNOWN_METADATA);
+            m = new Metadata(doc.path(META_ISSUER).asText(), doc.path(META_AUTHORIZATION_ENDPOINT).asText(),
+                    doc.path(META_TOKEN_ENDPOINT).asText(), doc.path(META_JWKS_URI).asText());
             if (!cfg.auth().serverUrl().equals(m.issuer())) {
-                throw new OAuthException("invalid_metadata", "The token service names its issuer " + m.issuer()
-                        + ", not " + cfg.auth().serverUrl() + ".");
+                throw new OAuthException(ERROR_INVALID_METADATA, "The token service names its issuer "
+                        + m.issuer() + ", not " + cfg.auth().serverUrl() + ".");
             }
-            metadata = m;
+            metadata.set(m);
         }
         return m;
     }
@@ -71,22 +101,22 @@ public class AuthorizationServer {
      */
     public URI authorizationUrl(final String state, final String codeChallenge) throws OAuthException {
         final Map<String, String> q = new LinkedHashMap<>();
-        q.put("response_type", "code");
-        q.put("client_id", cfg.auth().clientId());
-        q.put("redirect_uri", cfg.redirectUri());
-        q.put("state", state);
-        q.put("code_challenge", codeChallenge);
-        q.put("code_challenge_method", Pkce.METHOD);
+        q.put(PARAM_RESPONSE_TYPE, RESPONSE_TYPE_CODE);
+        q.put(PARAM_CLIENT_ID, cfg.auth().clientId());
+        q.put(PARAM_REDIRECT_URI, cfg.redirectUri());
+        q.put(PARAM_STATE, state);
+        q.put(PARAM_CODE_CHALLENGE, codeChallenge);
+        q.put(PARAM_CODE_CHALLENGE_METHOD, PKCE_METHOD_S256);
         return URI.create(metadata().authorizationEndpoint() + "?" + encode(q));
     }
 
     /** Step 2: redeems the code from the redirect, with the PKCE verifier and the exact same redirect URI. */
     public Tokens redeem(final String code, final String codeVerifier) throws OAuthException {
         final Map<String, String> form = new LinkedHashMap<>();
-        form.put("grant_type", "authorization_code");
-        form.put("code", code);
-        form.put("redirect_uri", cfg.redirectUri());
-        form.put("code_verifier", codeVerifier);
+        form.put(PARAM_GRANT_TYPE, GRANT_TYPE_AUTHORIZATION_CODE);
+        form.put(PARAM_CODE, code);
+        form.put(PARAM_REDIRECT_URI, cfg.redirectUri());
+        form.put(PARAM_CODE_VERIFIER, codeVerifier);
         return tokenRequest(form, null);
     }
 
@@ -97,39 +127,39 @@ public class AuthorizationServer {
      */
     public Tokens refresh(final String refreshToken) throws OAuthException {
         final Map<String, String> form = new LinkedHashMap<>();
-        form.put("grant_type", "refresh_token");
-        form.put("refresh_token", refreshToken);
+        form.put(PARAM_GRANT_TYPE, GRANT_TYPE_REFRESH_TOKEN);
+        form.put(PARAM_REFRESH_TOKEN, refreshToken);
         return tokenRequest(form, refreshToken);
     }
 
     private Tokens tokenRequest(final Map<String, String> form, final String previousRefresh) throws OAuthException {
         final HttpRequest req = HttpRequest.newBuilder(URI.create(metadata().tokenEndpoint()))
                 .timeout(TIMEOUT)
-                .header("Content-Type", FORM)
-                .header("Accept", "application/json")
-                .header("Authorization", basic(cfg.auth().clientId(), cfg.auth().clientSecret()))
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED)
+                .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.AUTHORIZATION, basic(cfg.auth().clientId(), cfg.auth().clientSecret()))
                 .POST(HttpRequest.BodyPublishers.ofString(encode(form)))
                 .build();
         final HttpResponse<String> res = send(req);
         final JsonNode body = parse(res.body());
         if (res.statusCode() != 200) {
-            throw new OAuthException(body.path("error").asText("server_error"),
-                    body.path("error_description").asText("The token service answered " + res.statusCode() + "."));
+            throw new OAuthException(body.path(JSON_ERROR).asText(ERROR_SERVER_ERROR),
+                    body.path(JSON_ERROR_DESCRIPTION).asText("The token service answered " + res.statusCode() + "."));
         }
-        final String access = body.path("access_token").asText(null);
+        final String access = body.path(JSON_ACCESS_TOKEN).asText(null);
         if (access == null) {
-            throw new OAuthException("server_error", "The token service returned no access token.");
+            throw new OAuthException(ERROR_SERVER_ERROR, "The token service returned no access token.");
         }
-        final String refresh = body.path("refresh_token").asText(previousRefresh);
-        return new Tokens(access, refresh, Instant.now().plusSeconds(body.path("expires_in").asLong(0)));
+        final String refresh = body.path(JSON_REFRESH_TOKEN).asText(previousRefresh);
+        return new Tokens(access, refresh, Instant.now().plusSeconds(body.path(JSON_EXPIRES_IN).asLong(0)));
     }
 
     private JsonNode get(final String url) throws OAuthException {
         final HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT)
-                .header("Accept", "application/json").GET().build();
+                .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON).GET().build();
         final HttpResponse<String> res = send(req);
         if (res.statusCode() != 200) {
-            throw new OAuthException("server_error", url + " answered " + res.statusCode() + ".");
+            throw new OAuthException(ERROR_SERVER_ERROR, url + " answered " + res.statusCode() + ".");
         }
         return parse(res.body());
     }
@@ -157,7 +187,7 @@ public class AuthorizationServer {
     /** client_secret_basic (RFC 6749 section 2.3.1): both parts form-encoded, then base64. */
     private static String basic(final String id, final String secret) {
         final String pair = form(id) + ":" + form(secret);
-        return "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
+        return SCHEME_BASIC + " " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String encode(final Map<String, String> params) {

@@ -1,5 +1,14 @@
 # Insure sample: a member portal on the Acme Insurance token service
 
+<center><sm><b>SonarQube:</b></sm></center>
+
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=willmorejg_insure-ldap-sample&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=willmorejg_insure-ldap-sample)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=willmorejg_insure-ldap-sample&metric=coverage)](https://sonarcloud.io/summary/overall?id=willmorejg_insure-ldap-sample)
+[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=willmorejg_insure-ldap-sample&metric=sqale_rating)](https://sonarcloud.io/summary/overall?id=willmorejg_insure-ldap-sample)
+[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=willmorejg_insure-ldap-sample&metric=reliability_rating)](https://sonarcloud.io/summary/overall?id=willmorejg_insure-ldap-sample)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=willmorejg_insure-ldap-sample&metric=security_rating)](https://sonarcloud.io/summary/overall?id=willmorejg_insure-ldap-sample)
+
+
 A deliberately small app that shows how an application uses the token service in
 [`../sf-ldap-sync`](../sf-ldap-sync) for **authentication** (who signed in) and **authorization** (what they may see),
 with OAuth 2.0 and JWT access tokens. A member signs in and sees their insurance policies, and only theirs.

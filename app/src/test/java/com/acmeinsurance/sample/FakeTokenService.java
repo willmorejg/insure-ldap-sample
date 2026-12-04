@@ -1,5 +1,39 @@
 package com.acmeinsurance.sample;
 
+import static com.acmeinsurance.sample.Constants.ADDRESS_FORMATTED;
+import static com.acmeinsurance.sample.Constants.ADDRESS_LOCALITY;
+import static com.acmeinsurance.sample.Constants.ADDRESS_POSTAL_CODE;
+import static com.acmeinsurance.sample.Constants.ADDRESS_REGION;
+import static com.acmeinsurance.sample.Constants.ADDRESS_STREET;
+import static com.acmeinsurance.sample.Constants.CLAIM_ADDRESS;
+import static com.acmeinsurance.sample.Constants.CONFIG_PREFIX;
+import static com.acmeinsurance.sample.Constants.CLAIM_CLIENT_ID;
+import static com.acmeinsurance.sample.Constants.CLAIM_NAME;
+import static com.acmeinsurance.sample.Constants.CLAIM_PHONE_NUMBER;
+import static com.acmeinsurance.sample.Constants.CLAIM_POLICIES;
+import static com.acmeinsurance.sample.Constants.CLAIM_PREFERRED_USERNAME;
+import static com.acmeinsurance.sample.Constants.CLAIM_USER_TYPE;
+import static com.acmeinsurance.sample.Constants.GRANT_TYPE_AUTHORIZATION_CODE;
+import static com.acmeinsurance.sample.Constants.GRANT_TYPE_REFRESH_TOKEN;
+import static com.acmeinsurance.sample.Constants.JSON_ACCESS_TOKEN;
+import static com.acmeinsurance.sample.Constants.JSON_ERROR;
+import static com.acmeinsurance.sample.Constants.JSON_EXPIRES_IN;
+import static com.acmeinsurance.sample.Constants.JSON_REFRESH_TOKEN;
+import static com.acmeinsurance.sample.Constants.JSON_TOKEN_TYPE;
+import static com.acmeinsurance.sample.Constants.META_AUTHORIZATION_ENDPOINT;
+import static com.acmeinsurance.sample.Constants.META_ISSUER;
+import static com.acmeinsurance.sample.Constants.META_JWKS_URI;
+import static com.acmeinsurance.sample.Constants.META_TOKEN_ENDPOINT;
+import static com.acmeinsurance.sample.Constants.PARAM_CODE;
+import static com.acmeinsurance.sample.Constants.PARAM_CODE_VERIFIER;
+import static com.acmeinsurance.sample.Constants.PARAM_GRANT_TYPE;
+import static com.acmeinsurance.sample.Constants.PARAM_REDIRECT_URI;
+import static com.acmeinsurance.sample.Constants.PARAM_REFRESH_TOKEN;
+import static com.acmeinsurance.sample.Constants.SCHEME_BASIC;
+import static com.acmeinsurance.sample.Constants.SCHEME_BEARER;
+import static com.acmeinsurance.sample.Constants.TOKEN_TYPE_ACCESS;
+import static com.acmeinsurance.sample.Constants.WELL_KNOWN_METADATA;
+
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -17,14 +51,19 @@ import org.jose4j.jwk.RsaJsonWebKey;
 import org.jose4j.jwk.RsaJwkGenerator;
 import org.jose4j.jws.AlgorithmIdentifiers;
 import org.jose4j.jws.JsonWebSignature;
+import org.jose4j.jwx.HeaderParameterNames;
 import org.jose4j.jwt.JwtClaims;
 import org.jose4j.lang.JoseException;
 
 import com.acmeinsurance.sample.auth.Pkce;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MediaType;
 
 /**
  * A stand-in for the Acme Insurance token service: RFC 8414 metadata, a JWKS, and a token endpoint that checks
@@ -37,6 +76,13 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
     public static final String CLIENT_SECRET = "test-only-sample-secret-0123456789abcdef";
     public static final String REDIRECT_URI = "http://localhost:8086/callback";
     public static final String AUDIENCE = "acmeinsurance";
+    /** The token service's endpoints, which the app learns from its metadata. */
+    public static final String AUTHORIZE_PATH = "/oauth2/authorize";
+    public static final String TOKEN_PATH = "/oauth2/token";
+    public static final String JWKS_PATH = "/oauth2/jwks";
+    private static final String INVALID_CLIENT = "invalid_client";
+    private static final String INVALID_GRANT = "invalid_grant";
+    private static final String UNSUPPORTED_GRANT_TYPE = "unsupported_grant_type";
 
     private static HttpServer server;
     private static String issuer;
@@ -44,6 +90,7 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
     private static final Map<String, Grant> CODES = new ConcurrentHashMap<>();
     private static final Map<String, JwtClaims> REFRESH = new ConcurrentHashMap<>();
     private static final AtomicInteger REFRESHES = new AtomicInteger();
+    private static final ObjectMapper JSON = new ObjectMapper();
     /** Lifetime of the access tokens the token endpoint issues; tests shorten it to force a refresh. */
     private static volatile int accessSeconds = 900;
     /** When set, the token endpoint refuses refresh tokens (as for a locked member). */
@@ -59,14 +106,14 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
             key.setKeyId("test-key-1");
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             issuer = "http://127.0.0.1:" + server.getAddress().getPort();
-            server.createContext("/.well-known/oauth-authorization-server", this::metadata);
-            server.createContext("/oauth2/jwks", this::jwks);
-            server.createContext("/oauth2/token", this::token);
+            server.createContext(WELL_KNOWN_METADATA, this::metadata);
+            server.createContext(JWKS_PATH, this::jwks);
+            server.createContext(TOKEN_PATH, this::token);
             server.start();
         } catch (final IOException | JoseException e) {
             throw new IllegalStateException(e);
         }
-        return Map.of("sample.auth.server-url", issuer, "sample.auth.audience", AUDIENCE);
+        return Map.of(CONFIG_PREFIX + ".auth.server-url", issuer, CONFIG_PREFIX + ".auth.audience", AUDIENCE);
     }
 
     @Override
@@ -96,23 +143,23 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
         c.setIssuedAtToNow();
         c.setExpirationTimeMinutesInTheFuture(15);
         c.setGeneratedJwtId();
-        c.setClaim("client_id", CLIENT_ID);
-        c.setClaim("preferred_username", uid);
-        c.setClaim("name", uid + " (test)");
-        c.setClaim("user_type", userType);
+        c.setClaim(CLAIM_CLIENT_ID, CLIENT_ID);
+        c.setClaim(CLAIM_PREFERRED_USERNAME, uid);
+        c.setClaim(CLAIM_NAME, uid + " (test)");
+        c.setClaim(CLAIM_USER_TYPE, userType);
         if (policies != null) {
-            c.setStringListClaim("policies", policies);
+            c.setStringListClaim(CLAIM_POLICIES, policies);
         }
         return c;
     }
 
     /** Adds the contact claims the token service gives members: phone_number and an OIDC address. */
     public static JwtClaims withContact(final JwtClaims c) {
-        c.setClaim("phone_number", "+1 614 555 0100");
-        c.setClaim("address", Map.of(
-                "formatted", "12 Elm Street\nApt 4B\nColumbus, OH 43215-1234",
-                "street_address", "12 Elm Street\nApt 4B",
-                "locality", "Columbus", "region", "OH", "postal_code", "43215-1234"));
+        c.setClaim(CLAIM_PHONE_NUMBER, "+1 614 555 0100");
+        c.setClaim(CLAIM_ADDRESS, Map.of(
+                ADDRESS_FORMATTED, "12 Elm Street\nApt 4B\nColumbus, OH 43215-1234",
+                ADDRESS_STREET, "12 Elm Street\nApt 4B",
+                ADDRESS_LOCALITY, "Columbus", ADDRESS_REGION, "OH", ADDRESS_POSTAL_CODE, "43215-1234"));
         return c;
     }
 
@@ -124,7 +171,7 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
             jws.setKey(with.getPrivateKey());
             jws.setKeyIdHeaderValue(with.getKeyId());
             jws.setAlgorithmHeaderValue(AlgorithmIdentifiers.RSA_USING_SHA256);
-            jws.setHeader("typ", type);
+            jws.setHeader(HeaderParameterNames.TYPE, type);
             return jws.getCompactSerialization();
         } catch (final JoseException e) {
             throw new IllegalStateException(e);
@@ -132,7 +179,7 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
     }
 
     public static String sign(final JwtClaims claims) {
-        return sign(claims, "at+jwt");
+        return sign(claims, TOKEN_TYPE_ACCESS);
     }
 
     /** Signs with the published key but the given typ header. */
@@ -153,8 +200,8 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
     }
 
     private void metadata(final HttpExchange x) throws IOException {
-        send(x, 200, "{\"issuer\":\"" + issuer + "\",\"authorization_endpoint\":\"" + issuer + "/oauth2/authorize\","
-                + "\"token_endpoint\":\"" + issuer + "/oauth2/token\",\"jwks_uri\":\"" + issuer + "/oauth2/jwks\"}");
+        send(x, 200, json(Map.of(META_ISSUER, issuer, META_AUTHORIZATION_ENDPOINT, issuer + AUTHORIZE_PATH,
+                META_TOKEN_ENDPOINT, issuer + TOKEN_PATH, META_JWKS_URI, issuer + JWKS_PATH)));
     }
 
     private void jwks(final HttpExchange x) throws IOException {
@@ -162,39 +209,47 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
     }
 
     private void token(final HttpExchange x) throws IOException {
-        final String expected = "Basic " + Base64.getEncoder()
+        final String expected = SCHEME_BASIC + " " + Base64.getEncoder()
                 .encodeToString((CLIENT_ID + ":" + CLIENT_SECRET).getBytes(StandardCharsets.UTF_8));
-        if (!expected.equals(x.getRequestHeaders().getFirst("Authorization"))) {
-            send(x, 401, "{\"error\":\"invalid_client\"}");
+        if (!expected.equals(x.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION))) {
+            send(x, 401, json(Map.of(JSON_ERROR, INVALID_CLIENT)));
             return;
         }
         final Map<String, String> form = form(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         final JwtClaims claims;
-        if ("authorization_code".equals(form.get("grant_type"))) {
-            final Grant g = CODES.remove(form.getOrDefault("code", ""));
-            if (g == null || !REDIRECT_URI.equals(form.get("redirect_uri"))
-                    || !g.challenge().equals(Pkce.challenge(form.getOrDefault("code_verifier", "")))) {
-                send(x, 400, "{\"error\":\"invalid_grant\"}");
+        if (GRANT_TYPE_AUTHORIZATION_CODE.equals(form.get(PARAM_GRANT_TYPE))) {
+            final Grant g = CODES.remove(form.getOrDefault(PARAM_CODE, ""));
+            if (g == null || !REDIRECT_URI.equals(form.get(PARAM_REDIRECT_URI))
+                    || !g.challenge().equals(Pkce.challenge(form.getOrDefault(PARAM_CODE_VERIFIER, "")))) {
+                send(x, 400, json(Map.of(JSON_ERROR, INVALID_GRANT)));
                 return;
             }
             claims = g.claims();
-        } else if ("refresh_token".equals(form.get("grant_type"))) {
-            final JwtClaims c = REFRESH.remove(form.getOrDefault("refresh_token", ""));
+        } else if (GRANT_TYPE_REFRESH_TOKEN.equals(form.get(PARAM_GRANT_TYPE))) {
+            final JwtClaims c = REFRESH.remove(form.getOrDefault(PARAM_REFRESH_TOKEN, ""));
             if (c == null || refuseRefresh) {
-                send(x, 400, "{\"error\":\"invalid_grant\"}");
+                send(x, 400, json(Map.of(JSON_ERROR, INVALID_GRANT)));
                 return;
             }
             REFRESHES.incrementAndGet();
             claims = c;
         } else {
-            send(x, 400, "{\"error\":\"unsupported_grant_type\"}");
+            send(x, 400, json(Map.of(JSON_ERROR, UNSUPPORTED_GRANT_TYPE)));
             return;
         }
         claims.setExpirationTimeMinutesInTheFuture(accessSeconds / 60f);
         final String refresh = Pkce.random(24);
         REFRESH.put(refresh, claims);
-        send(x, 200, "{\"access_token\":\"" + sign(claims) + "\",\"token_type\":\"Bearer\",\"expires_in\":"
-                + accessSeconds + ",\"refresh_token\":\"" + refresh + "\"}");
+        send(x, 200, json(Map.of(JSON_ACCESS_TOKEN, sign(claims), JSON_TOKEN_TYPE, SCHEME_BEARER,
+                JSON_EXPIRES_IN, accessSeconds, JSON_REFRESH_TOKEN, refresh)));
+    }
+
+    private static String json(final Map<String, ?> body) {
+        try {
+            return JSON.writeValueAsString(body);
+        } catch (final JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Map<String, String> form(final String body) {
@@ -211,7 +266,7 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
 
     private static void send(final HttpExchange x, final int status, final String body) throws IOException {
         final byte[] b = body.getBytes(StandardCharsets.UTF_8);
-        x.getResponseHeaders().set("Content-Type", "application/json");
+        x.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON);
         x.sendResponseHeaders(status, b.length);
         try (OutputStream out = x.getResponseBody()) {
             out.write(b);
