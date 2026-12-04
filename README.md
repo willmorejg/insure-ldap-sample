@@ -173,6 +173,9 @@ turned away, refresh before expiry and a refused refresh, and the API refusing f
 wrong-issuer, wrong-audience and refresh-type tokens, and the contact details shown from the `phone_number` and
 `address` claims (and an `address` claim that is not an object refused).
 
+SonarCloud analyses `app/` on pushes to main and on pull requests (`.github/workflows/scan.yml`), with JaCoCo
+coverage from both the plain and the `@QuarkusTest` tests (`build/reports/jacoco/test/jacocoTestReport.xml`).
+
 ## What a production app would add
 
 Sessions in a shared store (not memory) with more than one instance, and HTTPS everywhere. A Quarkus app could

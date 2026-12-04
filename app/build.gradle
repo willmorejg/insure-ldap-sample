@@ -4,10 +4,23 @@
 plugins {
     id 'java'
     id 'io.quarkus'
+    id 'jacoco'
+    id 'org.sonarqube' version '6.2.0.5505'
 }
 
 group = 'com.acmeinsurance'
 version = '0.1.0-SNAPSHOT'
+
+// SonarCloud analysis (.github/workflows/scan.yml runs ./gradlew build sonar with SONAR_TOKEN).
+sonar {
+    properties {
+        property 'sonar.projectKey', 'willmorejg_insure-ldap-sample'
+        property 'sonar.organization', 'willmorejg'
+        property 'sonar.host.url', 'https://sonarcloud.io'
+        property 'sonar.coverage.jacoco.xmlReportPaths',
+                layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml').get().asFile.path
+    }
+}
 
 java {
     toolchain {
@@ -30,6 +43,8 @@ dependencies {
 
     testImplementation 'io.quarkus:quarkus-junit'
     testImplementation 'io.rest-assured:rest-assured'
+    // Records coverage of the classes the @QuarkusTest app loads, which Gradle's agent cannot see.
+    testImplementation 'io.quarkus:quarkus-jacoco'
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -40,8 +55,30 @@ tasks.withType(JavaCompile).configureEach {
 test {
     useJUnitPlatform()
     systemProperty 'java.util.logging.manager', 'org.jboss.logmanager.LogManager'
+    // Every test run writes the coverage report that the Sonar analysis reads.
+    finalizedBy jacocoTestReport
+    jacoco {
+        // Classes Quarkus loads are recorded by quarkus-jacoco (build/jacoco-quarkus.exec) instead.
+        excludeClassLoaders = ['*QuarkusClassLoader']
+    }
     testLogging {
         events 'failed'
         exceptionFormat = 'full'
+    }
+}
+
+jacoco {
+    // 0.8.14 is the first release that reads Java 25 class files.
+    toolVersion = '0.8.14'
+}
+
+jacocoTestReport {
+    dependsOn test
+    // Plain unit tests (Gradle's agent) and @QuarkusTest classes (quarkus-jacoco) in one report.
+    executionData.from(layout.buildDirectory.file('jacoco/test.exec'),
+            layout.buildDirectory.file('jacoco-quarkus.exec'))
+    reports {
+        xml.required = true
+        html.required = true
     }
 }

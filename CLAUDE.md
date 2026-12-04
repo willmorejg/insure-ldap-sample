@@ -14,6 +14,11 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
   token service adds for members and "other" users (`auth.claims.contact-for` there). The demo members carry a
   phone and a mailing address; needs sf-ldap-sync's `2026-12-04-add-mailing-address.sh` on older servers.
 
+- SonarCloud (project `willmorejg_insure-ldap-sample`) analyses `app/` from `.github/workflows/scan.yml` on pushes
+  to main and on pull requests (`./gradlew build sonar`, `SONAR_TOKEN` secret). Coverage as in sf-ldap-sync:
+  `quarkus-jacoco` records the @QuarkusTest classes, Gradle's agent skips `*QuarkusClassLoader`, and
+  `jacocoTestReport` merges both. 90.0% of lines locally (2026-12-04).
+
 ## Rules
 - The app trusts only verified access tokens: RS256 from the JWKS, `typ at+jwt`, `iss` = `AUTH_SERVER_URL`,
   `aud`, `exp`. It never reads the directory.
