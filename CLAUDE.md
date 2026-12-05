@@ -6,13 +6,19 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
 
 ## State (2026-12-04)
 - `app/`: Quarkus 3.40.1, Java 25, Gradle 9.9.1 wrapper (Groovy DSL). Build with
-  `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew build`: 24 tests against `FakeTokenService`.
+  `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew build`: 35 tests against `FakeTokenService`.
 - Run end to end on 2026-12-04 against the live sf-ldap-sync stack: sign-in as both demo members in headless
   Chromium (desktop and 390px), 403 on the other member's policy, token page, sign-out; `/api/policies` with a
   real token from `demo-app` (200, 403 `insufficient_scope`, 401 `invalid_token`).
 - Contact details (2026-12-04): the policies page shows the `phone_number` and OIDC `address` claims, which the
   token service adds for members and "other" users (`auth.claims.contact-for` there). The demo members carry a
   phone and a mailing address; needs sf-ldap-sync's `2026-12-04-add-mailing-address.sh` on older servers.
+
+- Logging (2026-12-05, branch `feat/logging`): `log/HttpLog` logs each request and its response with a trace ID
+  (MDC `traceId`, header `X-Trace-Id`, kept from a valid `traceparent`), the client address (`X-Forwarded-For`
+  first, with the peer beside it), URL, masked body and error message. `LOG_JSON=true` makes every line JSON.
+  `AuthorizationServer` sends the trace ID to the token service as `traceparent`. Same design and masking rules as
+  sf-ldap-sync's `common/log`; keep the two copies in step. Not yet run against the live stack.
 
 - SonarCloud (project `willmorejg_insure-ldap-sample`) analyses `app/` from `.github/workflows/scan.yml` on pushes
   to main and on pull requests (`./gradlew build sonar`, `SONAR_TOKEN` secret). Coverage as in sf-ldap-sync:
@@ -29,6 +35,10 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
 - Secrets live in `.env` only (never committed, never printed). `setup-ldap.sh` passes them on stdin or through
   the environment; slapd hashes them (Argon2).
 - The client's redirect URI (`ldap/insure-sample-client.ldif`) must equal `SAMPLE_PUBLIC_URL` + `/callback`.
+- The request log never writes headers, and masks before it cuts a body to length. A new field that holds a
+  secret needs a name the masking rules catch (password, secret, ...token) or an entry in `http-log.masked-keys`.
+  `HttpLog` reads text bodies itself with a Vert.x BodyHandler ahead of Quarkus REST (form fields are not merged
+  into the query parameters); binary bodies are left to Quarkus REST.
 
 ## Conventions
 As in sf-ldap-sync: `final` wherever allowed (not on `@ApplicationScoped` beans), constructor injection, no

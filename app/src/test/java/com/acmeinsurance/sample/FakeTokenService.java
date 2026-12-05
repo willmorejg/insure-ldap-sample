@@ -15,6 +15,7 @@ import static com.acmeinsurance.sample.Constants.CLAIM_PREFERRED_USERNAME;
 import static com.acmeinsurance.sample.Constants.CLAIM_USER_TYPE;
 import static com.acmeinsurance.sample.Constants.GRANT_TYPE_AUTHORIZATION_CODE;
 import static com.acmeinsurance.sample.Constants.GRANT_TYPE_REFRESH_TOKEN;
+import static com.acmeinsurance.sample.Constants.HEADER_TRACEPARENT;
 import static com.acmeinsurance.sample.Constants.JSON_ACCESS_TOKEN;
 import static com.acmeinsurance.sample.Constants.JSON_ERROR;
 import static com.acmeinsurance.sample.Constants.JSON_EXPIRES_IN;
@@ -45,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.jose4j.jwk.JsonWebKeySet;
 import org.jose4j.jwk.RsaJsonWebKey;
@@ -95,6 +97,8 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
     private static volatile int accessSeconds = 900;
     /** When set, the token endpoint refuses refresh tokens (as for a locked member). */
     private static volatile boolean refuseRefresh;
+    /** The traceparent header of the last token request (the app sends its request's trace ID on). */
+    private static final AtomicReference<String> LAST_TRACEPARENT = new AtomicReference<>();
 
     private record Grant(String challenge, JwtClaims claims) {
     }
@@ -195,6 +199,10 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
         refuseRefresh = refuse;
     }
 
+    public static String lastTraceparent() {
+        return LAST_TRACEPARENT.get();
+    }
+
     public static int refreshes() {
         return REFRESHES.get();
     }
@@ -209,6 +217,7 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
     }
 
     private void token(final HttpExchange x) throws IOException {
+        LAST_TRACEPARENT.set(x.getRequestHeaders().getFirst(HEADER_TRACEPARENT));
         final String expected = SCHEME_BASIC + " " + Base64.getEncoder()
                 .encodeToString((CLIENT_ID + ":" + CLIENT_SECRET).getBytes(StandardCharsets.UTF_8));
         if (!expected.equals(x.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION))) {

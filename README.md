@@ -148,6 +148,7 @@ insure-ldap-sample/
 │       ├── SampleConfig.java             sample.* settings
 │       ├── auth/                         AuthorizationServer (metadata, code and refresh grants), Pkce,
 │       │                                 AccessTokenVerifier (jose4j), Member, Tokens
+│       ├── log/                          HttpLog (request and response log), Masking, ClientAddress, TraceIds
 │       ├── policy/                       Policy, PolicyCatalog (policies.json), PolicyService (the rule)
 │       └── web/                          Pages, SignIn, WebSessions, PolicyApi, SecurityHeaders, Templates
 │   └── src/main/resources/               application.properties, policies.json, templates/ (Qute), style.css
@@ -168,19 +169,53 @@ insure-ldap-sample/
 | `SAMPLE_PUBLIC_URL` | `http://localhost:8086` | the redirect URI is this plus `/callback`, registered on the client |
 | `SAMPLE_CLIENT_ID` | `insure-sample` | |
 | `SAMPLE_HOST`, `SAMPLE_PORT` | `127.0.0.1`, `8086` | where the app listens |
+| `LOG_JSON` | `false` | `true` writes every log line as JSON, however the app is started |
+| `HTTP_LOG_ENABLED` | `true` | `false` stops the request and response lines |
+| `HTTP_LOG_MAX_BODY_LENGTH` | `4096` | longest body logged, in characters (after masking) |
 
 The compose file uses host networking so the app calls the token service at the same `http://localhost:8080`
 the browser uses, which is also the issuer in every token. On a real deployment both would be one public HTTPS
 URL, and the session cookie gets `Secure` automatically when `SAMPLE_PUBLIC_URL` is `https:`.
 
+## Logging
+
+Every request to the app (pages and `/api/policies`; not the stylesheet) is logged at INFO as two lines, the
+request and its response, that share a **trace ID**:
+
+```
+... INFO  [com.acm.sam.log.HttpLog] (vert.x-eventloop-thread-0) [7997b850...] --> GET /callback?code=****&state=3ILX... client=198.51.100.23 (via 127.0.0.1)
+... INFO  [com.acm.sam.log.HttpLog] (executor-thread-1) [7997b850...] <-- 303 GET /callback?code=****&state=3ILX... 3 ms
+... INFO  [com.acm.sam.log.HttpLog] (executor-thread-1) [2988dc80...] <-- 401 GET /api/policies 2 ms body={"error":"invalid_token",...} message=The access token is not valid.
+```
+
+- **Trace ID.** 32 hex digits, new for each request unless the caller sends a W3C `traceparent` header. It is in
+  the MDC for every line logged while the request is answered (the `[...]` in the text format), and in the
+  `X-Trace-Id` response header. The app sends it on to the token service as `traceparent`, so sf-ldap-sync's log
+  shows the same ID for the code redemption and refreshes.
+- **Client.** The first address of `X-Forwarded-For` (or of an RFC 7239 `Forwarded` header) when a proxy sent
+  one, with the connection's address beside it (`via`), since anyone who reaches the app directly can forge those
+  headers; otherwise the connection's address.
+- **URL, body, message.** The path and query; text bodies (JSON, forms, text, XML) cut to
+  `HTTP_LOG_MAX_BODY_LENGTH`. Binary bodies (a PDF upload) and HTML pages are only described (`[html page, 2070
+  bytes]`). Error responses add the JSON `error_description` or `error`, or the status's reason.
+- **Masking.** JSON fields, form fields and query parameters whose names contain password, secret, apikey,
+  credential, privatekey or cookie, or end in token(s), OAuth's `code` and `code_verifier`, JWTs anywhere, and the
+  credentials after `Bearer` or `Basic`. `http-log.masked-keys` adds names. Headers (and so cookies and the
+  Authorization header) are never logged.
+- **Format.** Text by default (Quarkus's format plus `[traceId]`); `LOG_JSON=true` switches every line, the app's
+  and Quarkus's own, to JSON with `traceId` and `clientIp` under `mdc`. The setting applies however the app is run:
+  container, `java -jar`, `quarkusDev` or tests.
+
 ## Tests
 
-`cd app && ./gradlew build` runs 24 tests against `FakeTokenService`, a JDK HTTP server that publishes metadata
+`cd app && ./gradlew build` runs 35 tests against `FakeTokenService`, a JDK HTTP server that publishes metadata
 and a JWKS and checks the client secret, redirect URI and PKCE verifier as the real token service does. They
 cover the redirect to the login page, state and PKCE failures, a member seeing only their policies, an agent
 turned away, refresh before expiry and a refused refresh, and the API refusing forged, unsigned, expired,
 wrong-issuer, wrong-audience and refresh-type tokens, and the contact details shown from the `phone_number` and
-`address` claims (and an `address` claim that is not an object refused).
+`address` claims (and an `address` claim that is not an object refused). The request log's tests cover the
+masked callback code and form password, the trace ID reaching the token service, an API error's body and message,
+pages only described, the stylesheet left out, and the masking, forwarded-address and traceparent rules.
 
 SonarCloud analyses `app/` on pushes to main and on pull requests (`.github/workflows/scan.yml`), with JaCoCo
 coverage from both the plain and the `@QuarkusTest` tests (`build/reports/jacoco/test/jacocoTestReport.xml`).
