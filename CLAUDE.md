@@ -18,7 +18,7 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
   (MDC `traceId`, header `X-Trace-Id`, kept from a valid `traceparent`), the client address (`X-Forwarded-For`
   first, with the peer beside it), URL, masked body and error message. `LOG_JSON=true` makes every line JSON.
   `AuthorizationServer` sends the trace ID to the token service as `traceparent`. Same design and masking rules as
-  sf-ldap-sync's `common/log`; keep the two copies in step. Not yet run against the live stack.
+  sf-ldap-sync's `common/log`; keep the two copies in step. Run against the live stack on 2026-12-05.
 
 - SonarCloud (project `willmorejg_insure-ldap-sample`) analyses `app/` from `.github/workflows/scan.yml` on pushes
   to main and on pull requests (`./gradlew build sonar`, `SONAR_TOKEN` secret). Coverage as in sf-ldap-sync:
@@ -37,8 +37,10 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
 - The client's redirect URI (`ldap/insure-sample-client.ldif`) must equal `SAMPLE_PUBLIC_URL` + `/callback`.
 - The request log never writes headers, and masks before it cuts a body to length. A new field that holds a
   secret needs a name the masking rules catch (password, secret, ...token) or an entry in `http-log.masked-keys`.
-  `HttpLog` reads text bodies itself with a Vert.x BodyHandler ahead of Quarkus REST (form fields are not merged
-  into the query parameters); binary bodies are left to Quarkus REST.
+  Nothing may read a request body ahead of Quarkus REST, which pauses every request (an HTTP/2 request refuses once
+  read): `RestCapture` gets form fields after Quarkus REST parsed them (`@WithFormRead`, with a
+  `ResteasyReactiveContainerRequestContext` parameter) and takes `Provider<HttpLog>` (filters are built at static
+  init).
 
 ## Conventions
 As in sf-ldap-sync: `final` wherever allowed (not on `@ApplicationScoped` beans), constructor injection, no

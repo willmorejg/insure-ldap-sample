@@ -195,7 +195,8 @@ request and its response, that share a **trace ID**:
 - **Client.** The first address of `X-Forwarded-For` (or of an RFC 7239 `Forwarded` header) when a proxy sent
   one, with the connection's address beside it (`via`), since anyone who reaches the app directly can forge those
   headers; otherwise the connection's address.
-- **URL, body, message.** The path and query; text bodies (JSON, forms, text, XML) cut to
+- **URL, body, message.** The path and query; form bodies as Quarkus REST parsed them (the log never reads a body
+  itself), cut to
   `HTTP_LOG_MAX_BODY_LENGTH`. Binary bodies (a PDF upload) and HTML pages are only described (`[html page, 2070
   bytes]`). Error responses add the JSON `error_description` or `error`, or the status's reason.
 - **Masking.** JSON fields, form fields and query parameters whose names contain password, secret, apikey,

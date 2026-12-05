@@ -131,7 +131,9 @@ class HttpLogTest {
         final List<String> lines = http(r.header(HEADER_TRACE_ID));
         assertEquals("--> GET /api/policies client=127.0.0.1", lines.get(0));
         assertTrue(lines.get(1).startsWith("<-- 401 GET /api/policies "), lines.get(1));
-        assertTrue(lines.get(1).contains("body={\"error\":\"invalid_token\""), lines.get(1));
+        // Map.of: the field order changes between JVM runs.
+        assertTrue(lines.get(1).contains(" body={") && lines.get(1).contains("\"error\":\"invalid_token\""),
+                lines.get(1));
         assertTrue(lines.get(1).contains(" message="), lines.get(1));
         assertFalse(String.join("\n", lines).contains("eyJhbGciOiJub25lIn0"));
     }
