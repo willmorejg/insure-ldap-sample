@@ -17,4 +17,7 @@ services:
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-acmeinsurance}
       SAMPLE_CLIENT_ID: insure-sample
       SAMPLE_CLIENT_SECRET: ${SAMPLE_CLIENT_SECRET:?set in .env}
+      # Logging: LOG_JSON=true for JSON lines; HTTP_LOG_ENABLED=false stops the request and response lines.
+      LOG_JSON: ${LOG_JSON:-false}
+      HTTP_LOG_ENABLED: ${HTTP_LOG_ENABLED:-true}
     restart: unless-stopped

@@ -38,6 +38,10 @@ dependencies {
     implementation 'io.quarkus:quarkus-rest'
     implementation 'io.quarkus:quarkus-rest-jackson'
     implementation 'io.quarkus:quarkus-rest-qute'
+    // Log format switch: LOG_JSON=true writes every log line as JSON (log/, application.properties).
+    implementation 'io.quarkus:quarkus-logging-json'
+    // Annotations on the Vert.x types log/HttpLog uses; without them -Xlint:all warns about every class file.
+    compileOnly 'io.vertx:vertx-codegen'
     // JWT signature and claim checks (the version is managed by the Quarkus BOM).
     implementation 'org.bitbucket.b_c:jose4j'
 

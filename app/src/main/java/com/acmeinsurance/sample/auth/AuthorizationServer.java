@@ -4,6 +4,7 @@ import static com.acmeinsurance.sample.Constants.ERROR_INVALID_METADATA;
 import static com.acmeinsurance.sample.Constants.ERROR_SERVER_ERROR;
 import static com.acmeinsurance.sample.Constants.GRANT_TYPE_AUTHORIZATION_CODE;
 import static com.acmeinsurance.sample.Constants.GRANT_TYPE_REFRESH_TOKEN;
+import static com.acmeinsurance.sample.Constants.HEADER_TRACEPARENT;
 import static com.acmeinsurance.sample.Constants.JSON_ACCESS_TOKEN;
 import static com.acmeinsurance.sample.Constants.JSON_ERROR;
 import static com.acmeinsurance.sample.Constants.JSON_ERROR_DESCRIPTION;
@@ -44,6 +45,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import com.acmeinsurance.sample.SampleConfig;
+import com.acmeinsurance.sample.log.HttpExchange;
+import com.acmeinsurance.sample.log.TraceIds;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -133,8 +136,7 @@ public class AuthorizationServer {
     }
 
     private Tokens tokenRequest(final Map<String, String> form, final String previousRefresh) throws OAuthException {
-        final HttpRequest req = HttpRequest.newBuilder(URI.create(metadata().tokenEndpoint()))
-                .timeout(TIMEOUT)
+        final HttpRequest req = request(metadata().tokenEndpoint())
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.AUTHORIZATION, basic(cfg.auth().clientId(), cfg.auth().clientSecret()))
@@ -155,13 +157,22 @@ public class AuthorizationServer {
     }
 
     private JsonNode get(final String url) throws OAuthException {
-        final HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT)
-                .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON).GET().build();
+        final HttpRequest req = request(url).header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON).GET().build();
         final HttpResponse<String> res = send(req);
         if (res.statusCode() != 200) {
             throw new OAuthException(ERROR_SERVER_ERROR, url + " answered " + res.statusCode() + ".");
         }
         return parse(res.body());
+    }
+
+    /**
+     * A request to the token service. While a browser's request is being answered, it carries that request's trace
+     * ID (W3C traceparent), so the token service's log lines for the call share the ID with this app's.
+     */
+    private static HttpRequest.Builder request(final String url) {
+        final HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT);
+        HttpExchange.current().ifPresent(ex -> b.header(HEADER_TRACEPARENT, TraceIds.traceparent(ex.traceId())));
+        return b;
     }
 
     private HttpResponse<String> send(final HttpRequest req) throws OAuthException {

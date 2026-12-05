@@ -120,4 +120,15 @@ public enum Constants {
     public static final String NO_REFERRER = "no-referrer";
     public static final String NOSNIFF = "nosniff";
     public static final String NO_STORE = "no-store";
+
+    // Tracing and proxies (common to the request log and the calls to the token service).
+    /** The trace ID of a request, on every response (log/HttpLog). */
+    public static final String HEADER_TRACE_ID = "X-Trace-Id";
+    /** W3C Trace Context: kept from a caller, and sent to the token service. */
+    public static final String HEADER_TRACEPARENT = "traceparent";
+    public static final String HEADER_FORWARDED_FOR = "X-Forwarded-For";
+    /** RFC 7239. */
+    public static final String HEADER_FORWARDED = "Forwarded";
+    /** The prefix of the request log's settings in application.properties. */
+    public static final String CONFIG_HTTP_LOG = "http-log";
 }
