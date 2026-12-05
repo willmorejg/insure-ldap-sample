@@ -191,3 +191,7 @@ Sessions in a shared store (not memory) with more than one instance, and HTTPS e
 also hand the code flow and token checks to the `quarkus-oidc` extension, configured with explicit endpoints
 (the token service publishes RFC 8414 metadata, not OpenID Connect discovery). This sample writes each step out
 so it can be read.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
