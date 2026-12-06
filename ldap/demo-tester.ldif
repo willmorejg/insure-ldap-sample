@@ -1,0 +1,15 @@
+# A demo tester: an "other" user (the token service gives other users the features claim) holding the tester
+# feature, and no policies, so the sample sends them straight to /manage.
+dn: uid=demo.tester,ou=other,ou=people,dc=acmeinsurance,dc=com
+objectClass: inetOrgPerson
+objectClass: acmeUser
+objectClass: acmeFeatureAccess
+uid: demo.tester
+cn: Tess Tester
+givenName: Tess
+sn: Tester
+displayName: Tess Tester
+mail: tess.tester@example.com
+acmeUserType: other
+acmeFeatureDN: cn=tester,ou=features,dc=acmeinsurance,dc=com
+userPassword: __DEMO_MEMBER_PASSWORD__

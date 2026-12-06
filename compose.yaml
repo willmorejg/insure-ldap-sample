@@ -17,7 +17,15 @@ services:
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-acmeinsurance}
       SAMPLE_CLIENT_ID: insure-sample
       SAMPLE_CLIENT_SECRET: ${SAMPLE_CLIENT_SECRET:?set in .env}
+      # The policies database: created from policies.json on first start, then changed by testers (/manage).
+      SAMPLE_DB_PATH: /app/data/policies.db
       # Logging: LOG_JSON=true for JSON lines; HTTP_LOG_ENABLED=false stops the request and response lines.
       LOG_JSON: ${LOG_JSON:-false}
       HTTP_LOG_ENABLED: ${HTTP_LOG_ENABLED:-true}
+    volumes:
+      # :U gives the container user the volume, under rootless Podman.
+      - sample-data:/app/data:U
     restart: unless-stopped
+
+volumes:
+  sample-data:

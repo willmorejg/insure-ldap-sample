@@ -65,6 +65,27 @@ th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: 
 .claims tr.highlight td { background: var(--warn-bg); }
 pre.code { overflow-x: auto; margin: 0; }
 .problem h1 { margin-top: 0; }
+.notice { border-color: var(--ok); }
+.errors { border-color: #c0392b; margin-bottom: 16px; }
+.errors h2 { margin: 0 0 6px; font-size: 1rem; }
+.errors ul { margin: 0; padding-left: 1.25rem; }
+.nowrap { white-space: nowrap; }
+.actions { white-space: nowrap; }
+.actions a + a { margin-left: 12px; }
+.edit .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 18px; }
+.edit label { display: grid; gap: 4px; font-size: .875rem; color: var(--muted); }
+.edit input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 7px 9px; width: 100%; min-width: 0; }
+.edit input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.edit input:disabled { color: var(--muted); }
+.edit fieldset { border: 0; padding: 0; margin: 20px 0 0; min-width: 0; }
+.edit legend { font-weight: 650; padding: 0; }
+.coverages td { padding: 6px 8px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-top: 18px; }
+button.button { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.button.danger { background: #b3261e; color: #fff; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+  white-space: nowrap; }
 footer { max-width: 960px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: .8rem; }
 @media (max-width: 600px) {
   .hero h1 { font-size: 1.6rem; }

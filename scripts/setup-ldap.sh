@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Registers the sample in the sf-ldap-sync directory, as the rootdn: the OAuth client cn=insure-sample and the
-# demo members demo.member1 and demo.member2. Re-running replaces them (and resets the members' passwords).
+# Registers the sample in the sf-ldap-sync directory, as the rootdn: the OAuth client cn=insure-sample, the
+# demo members demo.member1 and demo.member2, the tester feature (cn=tester under ou=features) and the demo tester
+# demo.tester. Re-running replaces the client and the demo users (and resets their passwords); the tester feature
+# is added only when missing, so grants of it made by hand are kept.
 #
 #   scripts/setup-ldap.sh            add or replace
-#   scripts/setup-ldap.sh --remove   delete them again
+#   scripts/setup-ldap.sh --remove   delete them again, the tester feature too (refint drops every grant of it)
 #
-# Reads SAMPLE_CLIENT_SECRET and DEMO_MEMBER_PASSWORD from this project's .env, and LDAP_ADMIN_PASSWORD from
-# sf-ldap-sync's .env (SF_LDAP_SYNC_DIR, default ../sf-ldap-sync). Secrets go to ldapadd on stdin and through
-# the environment, never on a command line or in a file, and are never printed.
+# Reads SAMPLE_CLIENT_SECRET and DEMO_MEMBER_PASSWORD (also the demo tester's) from this project's .env, and
+# LDAP_ADMIN_PASSWORD from sf-ldap-sync's .env (SF_LDAP_SYNC_DIR, default ../sf-ldap-sync). Secrets go to ldapadd
+# on stdin and through the environment, never on a command line or in a file, and are never printed.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,7 +20,9 @@ dns=(
   "cn=insure-sample,ou=oauth-clients,ou=services,$base"
   "uid=demo.member1,ou=members,ou=people,$base"
   "uid=demo.member2,ou=members,ou=people,$base"
+  "uid=demo.tester,ou=other,ou=people,$base"
 )
+feature="cn=tester,ou=features,$base"
 
 # One variable from a .env file, without sourcing the rest of it.
 env_value() {
@@ -54,6 +58,8 @@ remove() {
 
 if [ "${1:-}" = "--remove" ]; then
   remove
+  dns=("$feature")
+  remove
   exit 0
 fi
 
@@ -69,10 +75,20 @@ esac
 shopt -u patsub_replacement 2>/dev/null || true
 client=$(<"$here/ldap/insure-sample-client.ldif")
 members=$(<"$here/ldap/demo-members.ldif")
+tester=$(<"$here/ldap/demo-tester.ldif")
 client=${client//__SAMPLE_CLIENT_SECRET__/$secret}
 members=${members//__DEMO_MEMBER_PASSWORD__/$member_pw}
+tester=${tester//__DEMO_MEMBER_PASSWORD__/$member_pw}
 
 remove
 printf '%s\n' "$client" | ldap ldapadd >/dev/null && echo "added    ${dns[0]}"
 printf '%s\n' "$members" | ldap ldapadd >/dev/null && echo "added    ${dns[1]}" && echo "added    ${dns[2]}"
-echo "Sign in to the sample as demo.member1 or demo.member2 with DEMO_MEMBER_PASSWORD."
+rc=0; ldap ldapadd <"$here/ldap/tester-feature.ldif" >/dev/null 2>&1 || rc=$?
+case $rc in
+  0) echo "added    $feature" ;;
+  68) echo "kept     $feature (already there)" ;; # already exists
+  *) echo "could not add $feature (ldapadd exit $rc)" >&2; exit 1 ;;
+esac
+printf '%s\n' "$tester" | ldap ldapadd >/dev/null && echo "added    ${dns[3]}"
+echo "Sign in to the sample as demo.member1 or demo.member2, or as demo.tester to maintain the policies"
+echo "(/manage), with DEMO_MEMBER_PASSWORD."

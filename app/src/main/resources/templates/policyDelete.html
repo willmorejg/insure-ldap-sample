@@ -1,0 +1,16 @@
+{#include base}
+{#title}Delete {policy.number}{/title}
+<p><a href="/manage">← Manage policies</a></p>
+<section class="card problem">
+  <h1>Delete policy <span class="number">{policy.number}</span>?</h1>
+  <p>{policy.product} for {policy.insured}, {policy.effective} to {policy.expires}, with
+    {policy.coverages.size} {#if policy.coverages.size == 1}coverage{#else}coverages{/if}. This cannot be undone.</p>
+  <p class="muted small">Members whose token lists this number will see it under "no details" until the number is
+    removed from their directory entry.</p>
+  <form method="post" action="/manage/{policy.number}/delete" class="buttons">
+    <input type="hidden" name="csrf" value="{csrf}">
+    <button type="submit" class="button danger">Delete policy</button>
+    <a href="/manage/{policy.number}">Cancel</a>
+  </form>
+</section>
+{/include}

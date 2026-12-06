@@ -1,0 +1,11 @@
+# The tester feature: whoever holds it (acmeFeatureDN) may add, change and delete policies in the sample
+# (/manage). It has no permissions: a tester can do all of it. scripts/setup-ldap.sh adds it when it is missing
+# and never replaces it, so grants made by hand (InsureDirectory, phpLDAPadmin) survive a re-run.
+#
+# The token service puts the features claim only in tokens of agents, internal and other users
+# (auth.claims.features-for in sf-ldap-sync), so grant it to one of those, not to a member.
+dn: cn=tester,ou=features,dc=acmeinsurance,dc=com
+objectClass: acmeFeature
+cn: tester
+displayName: Policy tester
+description: insure-ldap-sample: add, change and delete policies (/manage)

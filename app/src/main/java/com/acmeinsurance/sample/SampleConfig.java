@@ -15,6 +15,15 @@ public interface SampleConfig {
 
     Auth auth();
 
+    Db db();
+
+    /** The policies database. */
+    interface Db {
+
+        /** The SQLite file; created, with its folder, on first start. */
+        String path();
+    }
+
     /** The token service and this app's registration with it. */
     interface Auth {
 

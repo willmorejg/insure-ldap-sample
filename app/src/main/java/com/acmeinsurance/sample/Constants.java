@@ -40,6 +40,11 @@ public enum Constants {
     // User types (the user_type claim).
     public static final String USER_TYPE_MEMBER = "member";
     public static final String USER_TYPE_AGENT = "agent";
+    public static final String USER_TYPE_OTHER = "other";
+
+    // ---- features (the features claim: feature name to its permissions)
+    /** Lets a user add, change and delete policies (/manage). A feature with no permissions. */
+    public static final String FEATURE_TESTER = "tester";
 
     // OAuth 2.0 request parameters (RFC 6749, RFC 7636).
     public static final String PARAM_RESPONSE_TYPE = "response_type";
@@ -106,10 +111,26 @@ public enum Constants {
     public static final String PATH_TOKEN = "token";
     public static final String PATH_LOGOUT = "logout";
     public static final String PATH_API_POLICIES = "/api/policies";
+    public static final String PATH_MANAGE = "manage";
+    public static final String PATH_NEW = "new";
+    public static final String PATH_DELETE = "delete";
     /** The path parameter holding a policy number. */
     public static final String PATH_PARAM_NUMBER = "number";
     public static final String PATH_POLICY = PATH_POLICIES + "/{" + PATH_PARAM_NUMBER + "}";
     public static final String COOKIE_SESSION = "insure_sample";
+
+    // ---- the policy form (/manage)
+    public static final String FORM_CSRF = "csrf";
+    public static final String FORM_NUMBER = "number";
+    public static final String FORM_PRODUCT = "product";
+    public static final String FORM_INSURED = "insured";
+    public static final String FORM_STATUS = "status";
+    public static final String FORM_EFFECTIVE = "effective";
+    public static final String FORM_EXPIRES = "expires";
+    public static final String FORM_PREMIUM = "annualPremium";
+    public static final String FORM_COVERAGE_NAME = "coverageName";
+    public static final String FORM_COVERAGE_LIMIT = "coverageLimit";
+    public static final String FORM_COVERAGE_DEDUCTIBLE = "coverageDeductible";
     /** The prefix of this app's settings in application.properties. */
     public static final String CONFIG_PREFIX = "sample";
 

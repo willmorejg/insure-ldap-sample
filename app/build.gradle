@@ -44,6 +44,8 @@ dependencies {
     compileOnly 'io.vertx:vertx-codegen'
     // JWT signature and claim checks (the version is managed by the Quarkus BOM).
     implementation 'org.bitbucket.b_c:jose4j'
+    // The policies (policy/PolicyDatabase): SQLite, seeded from policies.json on first start.
+    implementation "org.xerial:sqlite-jdbc:${sqliteJdbcVersion}"
 
     testImplementation 'io.quarkus:quarkus-junit'
     testImplementation 'io.rest-assured:rest-assured'
@@ -58,6 +60,8 @@ tasks.withType(JavaCompile).configureEach {
 
 test {
     useJUnitPlatform()
+    // Every run starts from the seed data (%test.sample.db.path).
+    doFirst { delete fileTree(layout.buildDirectory) { include 'test-policies.db*' } }
     systemProperty 'java.util.logging.manager', 'org.jboss.logmanager.LogManager'
     // Every test run writes the coverage report that the Sonar analysis reads.
     finalizedBy jacocoTestReport

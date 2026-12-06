@@ -1,9 +1,12 @@
 package com.acmeinsurance.sample.web;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.acmeinsurance.sample.auth.Member;
+import com.acmeinsurance.sample.auth.Pkce;
 import com.acmeinsurance.sample.auth.Tokens;
 
 /**
@@ -21,6 +24,8 @@ final class WebSession {
     }
 
     private final String id;
+    /** Sent with every form that changes policies, and checked: a second guard beside SameSite=Lax. */
+    private final String csrf = Pkce.random(32);
     private final AtomicReference<PendingSignIn> pending = new AtomicReference<>();
     private final AtomicReference<SignedIn> signedIn = new AtomicReference<>();
     private volatile Instant lastSeen = Instant.now();
@@ -31,6 +36,16 @@ final class WebSession {
 
     String id() {
         return id;
+    }
+
+    String csrf() {
+        return csrf;
+    }
+
+    /** True when a form carried this session's CSRF token (compared in constant time). */
+    boolean csrfMatches(final String sent) {
+        return sent != null && MessageDigest.isEqual(csrf.getBytes(StandardCharsets.US_ASCII),
+                sent.getBytes(StandardCharsets.US_ASCII));
     }
 
     PendingSignIn pending() {
