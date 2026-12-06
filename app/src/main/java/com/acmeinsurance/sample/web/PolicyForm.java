@@ -1,5 +1,14 @@
 package com.acmeinsurance.sample.web;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
 import static com.acmeinsurance.sample.Constants.FORM_COVERAGE_DEDUCTIBLE;
 import static com.acmeinsurance.sample.Constants.FORM_COVERAGE_LIMIT;
 import static com.acmeinsurance.sample.Constants.FORM_COVERAGE_NAME;
@@ -11,16 +20,6 @@ import static com.acmeinsurance.sample.Constants.FORM_NUMBER;
 import static com.acmeinsurance.sample.Constants.FORM_PREMIUM;
 import static com.acmeinsurance.sample.Constants.FORM_PRODUCT;
 import static com.acmeinsurance.sample.Constants.FORM_STATUS;
-
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.regex.Pattern;
-
 import com.acmeinsurance.sample.policy.Policy;
 
 import jakarta.ws.rs.FormParam;
@@ -32,7 +31,7 @@ import jakarta.ws.rs.FormParam;
 public final class PolicyForm {
 
     /** Letters, digits and hyphens with at least one digit (so no number reads as /manage/new), as HO-2026-000101. */
-    private static final Pattern NUMBER = Pattern.compile("(?=[A-Z-]*\\d)[A-Z0-9][A-Z0-9-]{1,31}");
+    private static final Pattern POLICY_NUMBER_PATTERN = Pattern.compile("(?=[A-Z-]*\\d)[A-Z0-9][A-Z0-9-]{1,31}");
     private static final int MAX_TEXT = 100;
     private static final int MAX_COVERAGES = 20;
     /** Empty coverage rows below the filled ones, so a coverage can be added without script. */
@@ -149,7 +148,7 @@ public final class PolicyForm {
     Checked check(final String fixedNumber) {
         final List<String> errors = new ArrayList<>();
         final String n = fixedNumber != null ? fixedNumber : trim(number).toUpperCase(Locale.ROOT);
-        if (fixedNumber == null && !NUMBER.matcher(n).matches()) {
+        if (fixedNumber == null && !POLICY_NUMBER_PATTERN.matcher(n).matches()) {
             errors.add("Policy number: 2 to 32 letters, digits and hyphens, with at least one digit "
                     + "(for example HO-2026-000101).");
         }

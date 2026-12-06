@@ -1,20 +1,5 @@
 package com.acmeinsurance.sample.auth;
 
-import static com.acmeinsurance.sample.Constants.ADDRESS_FORMATTED;
-import static com.acmeinsurance.sample.Constants.ADDRESS_LOCALITY;
-import static com.acmeinsurance.sample.Constants.ADDRESS_POSTAL_CODE;
-import static com.acmeinsurance.sample.Constants.ADDRESS_REGION;
-import static com.acmeinsurance.sample.Constants.ADDRESS_STREET;
-import static com.acmeinsurance.sample.Constants.CLAIM_ADDRESS;
-import static com.acmeinsurance.sample.Constants.CLAIM_EMAIL;
-import static com.acmeinsurance.sample.Constants.CLAIM_FEATURES;
-import static com.acmeinsurance.sample.Constants.CLAIM_NAME;
-import static com.acmeinsurance.sample.Constants.CLAIM_PHONE_NUMBER;
-import static com.acmeinsurance.sample.Constants.CLAIM_POLICIES;
-import static com.acmeinsurance.sample.Constants.CLAIM_PREFERRED_USERNAME;
-import static com.acmeinsurance.sample.Constants.CLAIM_USER_TYPE;
-import static com.acmeinsurance.sample.Constants.TOKEN_TYPE_ACCESS;
-
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -32,6 +17,20 @@ import org.jose4j.jwt.consumer.JwtConsumer;
 import org.jose4j.jwt.consumer.JwtConsumerBuilder;
 import org.jose4j.keys.resolvers.HttpsJwksVerificationKeyResolver;
 
+import static com.acmeinsurance.sample.Constants.ADDRESS_FORMATTED;
+import static com.acmeinsurance.sample.Constants.ADDRESS_LOCALITY;
+import static com.acmeinsurance.sample.Constants.ADDRESS_POSTAL_CODE;
+import static com.acmeinsurance.sample.Constants.ADDRESS_REGION;
+import static com.acmeinsurance.sample.Constants.ADDRESS_STREET;
+import static com.acmeinsurance.sample.Constants.CLAIM_ADDRESS;
+import static com.acmeinsurance.sample.Constants.CLAIM_EMAIL;
+import static com.acmeinsurance.sample.Constants.CLAIM_FEATURES;
+import static com.acmeinsurance.sample.Constants.CLAIM_NAME;
+import static com.acmeinsurance.sample.Constants.CLAIM_PHONE_NUMBER;
+import static com.acmeinsurance.sample.Constants.CLAIM_POLICIES;
+import static com.acmeinsurance.sample.Constants.CLAIM_PREFERRED_USERNAME;
+import static com.acmeinsurance.sample.Constants.CLAIM_USER_TYPE;
+import static com.acmeinsurance.sample.Constants.TOKEN_TYPE_ACCESS;
 import com.acmeinsurance.sample.SampleConfig;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -104,7 +103,7 @@ public class AccessTokenVerifier {
     /** The features claim: an object of feature names, each with a list of permission names. */
     private static Map<String, List<String>> features(final JwtClaims c) throws MalformedClaimException {
         if (!c.hasClaim(CLAIM_FEATURES)) {
-            return null;
+            return Collections.emptyMap();
         }
         if (!(c.getClaimValue(CLAIM_FEATURES) instanceof final Map<?, ?> f)) {
             throw new MalformedClaimException("The features claim is not an object.");

@@ -97,7 +97,7 @@ public class PolicyDatabase {
             if (version == 0) {
                 c.setAutoCommit(false);
                 for (final String sql : SCHEMA) {
-                    s.execute(sql);
+                    s.execute(sql); // NOSONAR - intentional schema creation statements
                 }
                 final List<Policy> seed = seed();
                 for (final Policy p : seed) {
