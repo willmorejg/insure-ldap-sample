@@ -13,7 +13,8 @@ RUN ./gradlew --no-daemon build
 FROM docker.io/library/eclipse-temurin:25-jre
 WORKDIR /app
 COPY --from=build /src/build/quarkus-app/ /app/
-RUN chown -R 1001:0 /app
+# /app/data holds the policies database (a volume in compose.yaml).
+RUN mkdir -p /app/data && chown -R 1001:0 /app
 USER 1001
 EXPOSE 8086
 ENTRYPOINT ["java", "-jar", "/app/quarkus-run.jar"]

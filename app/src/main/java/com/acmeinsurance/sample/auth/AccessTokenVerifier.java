@@ -7,6 +7,7 @@ import static com.acmeinsurance.sample.Constants.ADDRESS_REGION;
 import static com.acmeinsurance.sample.Constants.ADDRESS_STREET;
 import static com.acmeinsurance.sample.Constants.CLAIM_ADDRESS;
 import static com.acmeinsurance.sample.Constants.CLAIM_EMAIL;
+import static com.acmeinsurance.sample.Constants.CLAIM_FEATURES;
 import static com.acmeinsurance.sample.Constants.CLAIM_NAME;
 import static com.acmeinsurance.sample.Constants.CLAIM_PHONE_NUMBER;
 import static com.acmeinsurance.sample.Constants.CLAIM_POLICIES;
@@ -94,10 +95,29 @@ public class AccessTokenVerifier {
         final List<String> policies = c.hasClaim(CLAIM_POLICIES) ? c.getStringListClaimValue(CLAIM_POLICIES) : null;
         return new Member(c.getSubject(), c.getStringClaimValue(CLAIM_PREFERRED_USERNAME),
                 c.getStringClaimValue(CLAIM_NAME), c.getStringClaimValue(CLAIM_EMAIL),
-                c.getStringClaimValue(CLAIM_USER_TYPE), policies == null ? null : List.copyOf(policies),
+                c.getStringClaimValue(CLAIM_USER_TYPE), policies == null ? null : List.copyOf(policies), features(c),
                 c.getStringClaimValue(CLAIM_PHONE_NUMBER), address(c),
                 Instant.ofEpochSecond(c.getExpirationTime().getValue()),
                 Collections.unmodifiableMap(new LinkedHashMap<>(c.getClaimsMap())));
+    }
+
+    /** The features claim: an object of feature names, each with a list of permission names. */
+    private static Map<String, List<String>> features(final JwtClaims c) throws MalformedClaimException {
+        if (!c.hasClaim(CLAIM_FEATURES)) {
+            return null;
+        }
+        if (!(c.getClaimValue(CLAIM_FEATURES) instanceof final Map<?, ?> f)) {
+            throw new MalformedClaimException("The features claim is not an object.");
+        }
+        final Map<String, List<String>> out = new LinkedHashMap<>();
+        for (final Map.Entry<?, ?> e : f.entrySet()) {
+            if (!(e.getKey() instanceof final String name) || !(e.getValue() instanceof final List<?> perms)
+                    || !perms.stream().allMatch(String.class::isInstance)) {
+                throw new MalformedClaimException("The features claim is not feature names with permission lists.");
+            }
+            out.put(name, perms.stream().map(String.class::cast).toList());
+        }
+        return Collections.unmodifiableMap(out);
     }
 
     /** The address claim: a JSON object of strings, each member optional. */

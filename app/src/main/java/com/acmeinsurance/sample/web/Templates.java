@@ -28,5 +28,14 @@ final class Templates {
 
     static native TemplateInstance token(Member member, String header, List<Claim> claims, long secondsLeft);
 
+    /** Policy maintenance (testers): every policy, and a notice about the last change (may be null). */
+    static native TemplateInstance manage(Member member, List<Policy> policies, String notice);
+
+    /** A new policy (creating) or a change to one, with what is wrong with the last attempt. */
+    static native TemplateInstance policyForm(Member member, PolicyForm form, List<String> errors, boolean creating,
+                                              String csrf);
+
+    static native TemplateInstance policyDelete(Member member, Policy policy, String csrf);
+
     static native TemplateInstance problem(Member member, String title, String message, boolean signIn);
 }

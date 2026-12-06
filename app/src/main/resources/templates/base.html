@@ -12,6 +12,7 @@
     {#if member??}
     <nav aria-label="Main">
       <a href="/policies">My policies</a>
+      {#if member.hasFeature('tester')}<a href="/manage">Manage policies</a>{/if}
       <a href="/token">My token</a>
       <span class="who">{member.name ?: member.username}</span>
       <form method="post" action="/logout"><button type="submit" class="link">Sign out</button></form>

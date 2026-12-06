@@ -6,7 +6,7 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
 
 ## State (2026-12-04)
 - `app/`: Quarkus 3.40.1, Java 25, Gradle 9.9.1 wrapper (Groovy DSL). Build with
-  `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew build`: 35 tests against `FakeTokenService`.
+  `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew build`: 41 tests against `FakeTokenService`.
 - Run end to end on 2026-12-04 against the live sf-ldap-sync stack: sign-in as both demo members in headless
   Chromium (desktop and 390px), 403 on the other member's policy, token page, sign-out; `/api/policies` with a
   real token from `demo-app` (200, 403 `insufficient_scope`, 401 `invalid_token`).
@@ -20,6 +20,11 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
   `AuthorizationServer` sends the trace ID to the token service as `traceparent`. Same design and masking rules as
   sf-ldap-sync's `common/log`; keep the two copies in step. Run against the live stack on 2026-12-05.
 
+- Policy maintenance (2026-12-06, branch `feat/policy-maintenance`): `/manage` (`web/ManagePages`,
+  `web/PolicyForm`) lists, adds, changes and deletes policies for users with the `tester` feature. The policies
+  moved from `policies.json` to SQLite (seeded from it on first start). `ldap/tester-feature.ldif` and
+  `demo-tester.ldif` (an "other" user) are added by `setup-ldap.sh`. 41 tests.
+
 - SonarCloud (project `willmorejg_insure-ldap-sample`) analyses `app/` from `.github/workflows/scan.yml` on pushes
   to main and on pull requests (`./gradlew build sonar`, `SONAR_TOKEN` secret). Coverage as in sf-ldap-sync:
   `quarkus-jacoco` records the @QuarkusTest classes, Gradle's agent skips `*QuarkusClassLoader`, and
@@ -28,8 +33,17 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
 ## Rules
 - The app trusts only verified access tokens: RS256 from the JWKS, `typ at+jwt`, `iss` = `AUTH_SERVER_URL`,
   `aud`, `exp`. It never reads the directory.
-- Authorization is one rule in `PolicyService`: a policy number must be in the `policies` claim. Check that
-  before the catalog, so a refusal does not reveal whether a policy exists.
+- Authorization lives in `PolicyService`, and nowhere else: a policy number must be in the `policies` claim (check
+  that before the catalog, so a refusal does not reveal whether a policy exists); maintenance needs the `tester`
+  feature in the `features` claim (`canMaintain`, checked again in every maintenance method). One level: no
+  read-only tester. Members never get `features` (sf-ldap-sync `auth.claims.features-for`), so testers are other,
+  internal or agent users.
+- The policies are in SQLite (`policy/PolicyDatabase`, `SAMPLE_DB_PATH`). `policies.json` only seeds a new
+  database, once (`PRAGMA user_version`); never re-seed an existing one, or deleted policies come back. A schema
+  change bumps the version and migrates. Writes go through `PolicyCatalog`'s synchronized methods, one transaction
+  each.
+- Every form that changes data carries the session's CSRF token (`WebSession.csrf`), checked before anything
+  else; pages stay script-free.
 - Tokens never reach the browser: server-side sessions, an HttpOnly SameSite=Lax cookie, no script on any page
   (the CSP forbids it).
 - Secrets live in `.env` only (never committed, never printed). `setup-ldap.sh` passes them on stdin or through

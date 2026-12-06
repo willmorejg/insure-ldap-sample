@@ -12,14 +12,15 @@ import java.util.Map;
  * @param username  preferred_username (uid)
  * @param userType  user_type: member, agent, internal or other
  * @param policies  the policies claim; null when the token has none (agents and internal users)
+ * @param features  the features claim, feature name to its permissions; null when the token has none (members)
  * @param phone     phone_number; null when the token has none
  * @param address   the address claim (OpenID Connect); null when the token has none
  * @param expiresAt exp
  * @param claims    every claim, for the token page
  */
 public record Member(String subject, String username, String name, String email, String userType,
-                     List<String> policies, String phone, Address address, Instant expiresAt,
-                     Map<String, Object> claims) {
+                     List<String> policies, Map<String, List<String>> features, String phone, Address address,
+                     Instant expiresAt, Map<String, Object> claims) {
 
     /**
      * The mailing address, as the token service sends it (OpenID Connect Core, section 5.1.2): street_address
@@ -35,6 +36,14 @@ public record Member(String subject, String username, String name, String email,
      */
     public boolean holdsPolicies() {
         return policies != null;
+    }
+
+    /**
+     * A feature from the directory (acmeFeatureDN), held whole or through one of its permissions. Members never
+     * have one: the token service adds the features claim only for agents, internal and other users.
+     */
+    public boolean hasFeature(final String feature) {
+        return features != null && features.containsKey(feature);
     }
 
     /** Authorization, part 2: one policy, by its number. */

@@ -12,6 +12,7 @@ import static com.acmeinsurance.sample.Constants.PARAM_STATE;
 import static com.acmeinsurance.sample.Constants.PATH_CALLBACK;
 import static com.acmeinsurance.sample.Constants.PATH_LOGIN;
 import static com.acmeinsurance.sample.Constants.PATH_LOGOUT;
+import static com.acmeinsurance.sample.Constants.PATH_MANAGE;
 import static com.acmeinsurance.sample.Constants.PATH_PARAM_NUMBER;
 import static com.acmeinsurance.sample.Constants.PATH_POLICIES;
 import static com.acmeinsurance.sample.Constants.PATH_POLICY;
@@ -58,6 +59,7 @@ public final class Pages {
 
     private static final URI HOME_PAGE = URI.create(PATH_ROOT);
     private static final URI POLICIES_PAGE = URI.create(PATH_ROOT + PATH_POLICIES);
+    private static final URI MANAGE_PAGE = URI.create(PATH_ROOT + PATH_MANAGE);
     /** NumericDate claims (seconds since 1970), shown with a readable time too. */
     private static final Set<String> TIME_CLAIMS =
             Set.of(CLAIM_ISSUED_AT, CLAIM_NOT_BEFORE, CLAIM_EXPIRES, CLAIM_AUTH_TIME);
@@ -134,7 +136,8 @@ public final class Pages {
             return Response.seeOther(HOME_PAGE).build();
         }
         if (!m.get().holdsPolicies()) {
-            return notAPolicyholder(m.get());
+            // A tester who holds no policies (an internal user) has only the maintenance pages.
+            return policies.canMaintain(m.get()) ? Response.seeOther(MANAGE_PAGE).build() : notAPolicyholder(m.get());
         }
         return Response.ok(Templates.policies(m.get(), policies.heldBy(m.get()))).build();
     }

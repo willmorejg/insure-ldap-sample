@@ -31,17 +31,19 @@ It runs on its own (its own Gradle build, image and compose file) and needs sf-l
 1. Start sf-ldap-sync (`podman-compose up -d` there). The token service must answer on http://localhost:8080.
 2. Here: `cp .env.example .env` and fill in `SAMPLE_CLIENT_SECRET` (32+ characters, for example from
    `openssl rand -base64 33`) and `DEMO_MEMBER_PASSWORD` (12+ characters, mixed classes).
-3. Register the app and two demo members in the directory, as the rootdn (reads `LDAP_ADMIN_PASSWORD` from
+3. Register the app, two demo members, the `tester` feature and a demo tester in the directory, as the rootdn (reads `LDAP_ADMIN_PASSWORD` from
    `../sf-ldap-sync/.env`; nothing secret is printed or written to disk):
    ```bash
    scripts/setup-ldap.sh
    ```
-   Re-running replaces them; `scripts/setup-ldap.sh --remove` deletes them.
+   Re-running replaces them (the `tester` feature is only added when missing, so grants of it are kept);
+   `scripts/setup-ldap.sh --remove` deletes them all.
 4. Build and start the app (the image build runs the tests):
    ```bash
    podman-compose up --build -d
    ```
-5. Open http://localhost:8086/ and sign in as `demo.member1` or `demo.member2` with `DEMO_MEMBER_PASSWORD`.
+5. Open http://localhost:8086/ and sign in as `demo.member1`, `demo.member2` or `demo.tester` with
+   `DEMO_MEMBER_PASSWORD`.
 
 | Member | Policies (`acmePolicyNumber`) | Mailing address |
 |---|---|---|
@@ -50,8 +52,30 @@ It runs on its own (its own Gradle build, image and compose file) and needs sf-l
 
 Try opening the other member's policy in the address bar (http://localhost:8086/policies/PA-2026-000201 as
 demo.member1): it answers 403. **My token** shows every claim of the access token, with what each is for.
-`policies.json` also has details for the CSV sample members of sf-ldap-sync (`m100001`, `m100002`), if they
-have been loaded and given passwords.
+The policy details also cover the CSV sample members of sf-ldap-sync (`m100001`, `m100002`), if they have been
+loaded and given passwords.
+
+### Maintaining the policies (testers)
+
+The policies live in a SQLite database (`SAMPLE_DB_PATH`, the `sample-data` volume in compose). On first start
+the app creates it and copies in `app/src/main/resources/policies.json`; after that the file is not read again,
+so a deleted policy stays deleted across restarts. To start over, remove the volume (`podman volume rm
+insure-ldap-sample_sample-data`) or the file.
+
+Signed in as a **tester**, **Manage policies** (http://localhost:8086/manage) lists every policy, and adds,
+changes and deletes them: number, product, insured, status, term, annual premium and coverages. A tester is a
+user whose access token's `features` claim has `tester`: the directory feature `cn=tester,ou=features`, granted
+through `acmeFeatureDN`. There is one level of access: a tester can read and change everything.
+
+The token service puts the `features` claim only in tokens of agents, internal and "other" users
+(`auth.claims.features-for` in sf-ldap-sync), so grant `tester` to one of those; a member with it would not get
+it in their token. `demo.tester` is an "other" user with the feature and no policies, so the app sends them
+straight to **Manage policies**. A tester who also holds policies sees **My policies** too, and every change shows
+up there at once. Changes are logged (`Policy TS-1 changed by demo.tester`) with the request's trace ID.
+
+To make someone else a tester, add `acmeFeatureDN: cn=tester,ou=features,dc=acmeinsurance,dc=com` to their entry
+(InsureDirectory or phpLDAPadmin; their entry needs the `acmeFeatureAccess` class). It takes effect with their next
+access token: a refresh (within 15 minutes) or the next sign-in. Removing it takes effect the same way.
 
 **My contact details** on the policies page shows the member's phone and mailing address. They too come from
 the token: the token service adds the OpenID Connect `phone_number` and `address` claims (`formatted`,
@@ -121,8 +145,13 @@ A JWT is only base64: anyone can write one. The app believes a token only after 
 One rule: a member sees a policy only when its number is in the token's `policies` claim. The token service puts
 that claim only in tokens of members and "other" users, so an agent or internal user who signs in is told the
 app is for policyholders (403). A number not in the claim answers 403 before the catalog is consulted, so the
-answer does not reveal whether someone else's policy exists. `policies.json` stands in for a policy system that
-holds the details and knows nothing about who may see them.
+answer does not reveal whether someone else's policy exists. The policies database stands in for a policy system
+that holds the details and knows nothing about who may see them.
+
+A second rule covers maintenance: only a token whose `features` claim has `tester` may list, add, change or delete
+policies (`PolicyService.canMaintain`, checked again inside every maintenance method). Anyone else gets 403 on
+`/manage`. Each form carries a per-session CSRF token as well as relying on the SameSite=Lax cookie, and the pages
+still need no script: the coverages are rows of fields, with two empty rows to add more.
 
 ### The same data as an API (`web/PolicyApi`)
 
@@ -149,12 +178,15 @@ insure-ldap-sample/
 │       ├── auth/                         AuthorizationServer (metadata, code and refresh grants), Pkce,
 │       │                                 AccessTokenVerifier (jose4j), Member, Tokens
 │       ├── log/                          HttpLog (request and response log), Masking, ClientAddress, TraceIds
-│       ├── policy/                       Policy, PolicyCatalog (policies.json), PolicyService (the rule)
-│       └── web/                          Pages, SignIn, WebSessions, PolicyApi, SecurityHeaders, Templates
+│       ├── policy/                       Policy, PolicyDatabase (SQLite, seeded from policies.json),
+│       │                                 PolicyCatalog (reads and writes), PolicyService (the rules)
+│       └── web/                          Pages, ManagePages and PolicyForm (/manage), SignIn, WebSessions,
+│                                         PolicyApi, SecurityHeaders, Templates
 │   └── src/main/resources/               application.properties, policies.json, templates/ (Qute), style.css
 │   └── src/test/java/                    FakeTokenService (signs real RS256 tokens), sign-in and API tests
-├── ldap/                                 insure-sample-client.ldif, demo-members.ldif (with placeholders)
-├── scripts/setup-ldap.sh                 registers both in sf-ldap-sync's OpenLDAP as the rootdn
+├── ldap/                                 insure-sample-client.ldif, demo-members.ldif, demo-tester.ldif
+│                                         (with placeholders), tester-feature.ldif
+├── scripts/setup-ldap.sh                 registers them in sf-ldap-sync's OpenLDAP as the rootdn
 ├── Containerfile, compose.yaml           host networking; the app listens on 127.0.0.1:8086
 └── .env.example
 ```
@@ -168,6 +200,7 @@ insure-ldap-sample/
 | `AUTH_AUDIENCE` | `acmeinsurance` | sf-ldap-sync's `AUTH_AUDIENCE` |
 | `SAMPLE_PUBLIC_URL` | `http://localhost:8086` | the redirect URI is this plus `/callback`, registered on the client |
 | `SAMPLE_CLIENT_ID` | `insure-sample` | |
+| `SAMPLE_DB_PATH` | `data/policies.db` | the policies database (compose: `/app/data/policies.db` on a volume) |
 | `SAMPLE_HOST`, `SAMPLE_PORT` | `127.0.0.1`, `8086` | where the app listens |
 | `LOG_JSON` | `false` | `true` writes every log line as JSON, however the app is started |
 | `HTTP_LOG_ENABLED` | `true` | `false` stops the request and response lines |
@@ -209,12 +242,16 @@ request and its response, that share a **trace ID**:
 
 ## Tests
 
-`cd app && ./gradlew build` runs 35 tests against `FakeTokenService`, a JDK HTTP server that publishes metadata
+`cd app && ./gradlew build` runs 41 tests against `FakeTokenService`, a JDK HTTP server that publishes metadata
 and a JWKS and checks the client secret, redirect URI and PKCE verifier as the real token service does. They
 cover the redirect to the login page, state and PKCE failures, a member seeing only their policies, an agent
 turned away, refresh before expiry and a refused refresh, and the API refusing forged, unsigned, expired,
 wrong-issuer, wrong-audience and refresh-type tokens, and the contact details shown from the `phone_number` and
-`address` claims (and an `address` claim that is not an object refused). The request log's tests cover the
+`address` claims (and an `address` claim that is not an object refused). Policy maintenance: members and users
+without `tester` refused, a tester adding, changing and deleting a policy (and seeing it as a member would), a
+form with mistakes shown again with what was typed, a duplicate number refused, a missing or forged CSRF token
+refused, and a tester without policies sent to `/manage`. Each run starts from a new database
+(`build/test-policies.db`). The request log's tests cover the
 masked callback code and form password, the trace ID reaching the token service, an API error's body and message,
 pages only described, the stylesheet left out, and the masking, forwarded-address and traceparent rules.
 

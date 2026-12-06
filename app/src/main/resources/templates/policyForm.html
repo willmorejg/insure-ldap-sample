@@ -1,0 +1,58 @@
+{#include base}
+{#title}{#if creating}Add a policy{#else}Change {form.number}{/if}{/title}
+<p><a href="/manage">← Manage policies</a></p>
+<h1>{#if creating}Add a policy{#else}Change policy <span class="number">{form.number}</span>{/if}</h1>
+
+{#if !errors.isEmpty}
+<section class="card errors" role="alert" aria-labelledby="errors-title">
+  <h2 id="errors-title">Please correct {#if errors.size == 1}this{#else}these{/if}</h2>
+  <ul>{#for e in errors}<li>{e}</li>{/for}</ul>
+</section>
+{/if}
+
+<form method="post" action="{#if creating}/manage/new{#else}/manage/{form.number}{/if}" class="card edit">
+  <input type="hidden" name="csrf" value="{csrf}">
+  <div class="fields">
+    <label>Policy number
+      {#if creating}
+      <input name="number" value="{form.number ?: ''}" required maxlength="32" autocomplete="off" placeholder="HO-2026-000301">
+      {#else}
+      <input value="{form.number}" disabled>
+      {/if}
+    </label>
+    <label>Product <input name="product" value="{form.product ?: ''}" required maxlength="100"
+                          placeholder="Homeowners"></label>
+    <label>Insured <input name="insured" value="{form.insured ?: ''}" required maxlength="100"></label>
+    <label>Status <input name="status" value="{form.status ?: ''}" required maxlength="100" list="statuses"></label>
+    <label>Effective <input type="date" name="effective" value="{form.effective ?: ''}" required></label>
+    <label>Expires <input type="date" name="expires" value="{form.expires ?: ''}" required></label>
+    <label>Annual premium (USD) <input name="annualPremium" value="{form.annualPremium ?: ''}" required
+                                       inputmode="decimal" placeholder="1284.00"></label>
+  </div>
+  <datalist id="statuses"><option value="In force"><option value="Pending"><option value="Lapsed"><option value="Cancelled"></datalist>
+
+  <fieldset>
+    <legend>Coverages</legend>
+    <p class="muted small">Leave a row empty to skip it; empty a row to remove that coverage. Save to get more
+      empty rows.</p>
+    <div class="table-wrap">
+    <table class="coverages">
+      <thead><tr><th scope="col">Coverage</th><th scope="col">Limit</th><th scope="col">Deductible</th></tr></thead>
+      <tbody>
+        {#for r in form.rows}
+        <tr>
+          <td><input name="coverageName" value="{r.name}" maxlength="100" aria-label="Coverage {r_count} name"></td>
+          <td><input name="coverageLimit" value="{r.limit}" maxlength="100" aria-label="Coverage {r_count} limit"></td>
+          <td><input name="coverageDeductible" value="{r.deductible}" maxlength="100"
+                     aria-label="Coverage {r_count} deductible"></td>
+        </tr>
+        {/for}
+      </tbody>
+    </table>
+    </div>
+  </fieldset>
+
+  <p class="buttons"><button type="submit" class="button">{#if creating}Add policy{#else}Save changes{/if}</button>
+    <a href="/manage">Cancel</a></p>
+</form>
+{/include}
