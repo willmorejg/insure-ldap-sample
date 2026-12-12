@@ -19,6 +19,13 @@ services:
       SAMPLE_CLIENT_SECRET: ${SAMPLE_CLIENT_SECRET:?set in .env}
       # The policies database: created from policies.json on first start, then changed by testers (/manage).
       SAMPLE_DB_PATH: /app/data/policies.db
+      # Sign-in: token-service (sf-ldap-sync's, the default) or entra (Microsoft Entra ID; sf-ldap-sync's
+      # entra/setup.sh writes the ENTRA_* values to .env).
+      SAMPLE_AUTH: ${SAMPLE_AUTH:-token-service}
+      ENTRA_AUTHORITY: ${ENTRA_AUTHORITY:-}
+      ENTRA_API_APP_ID: ${ENTRA_API_APP_ID:-}
+      ENTRA_SAMPLE_CLIENT_ID: ${ENTRA_SAMPLE_CLIENT_ID:-}
+      ENTRA_SAMPLE_CLIENT_SECRET: ${ENTRA_SAMPLE_CLIENT_SECRET:-}
       # Logging: LOG_JSON=true for JSON lines; HTTP_LOG_ENABLED=false stops the request and response lines.
       LOG_JSON: ${LOG_JSON:-false}
       HTTP_LOG_ENABLED: ${HTTP_LOG_ENABLED:-true}

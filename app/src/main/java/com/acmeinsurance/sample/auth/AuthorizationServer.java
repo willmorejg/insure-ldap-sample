@@ -14,6 +14,7 @@ import static com.acmeinsurance.sample.Constants.META_AUTHORIZATION_ENDPOINT;
 import static com.acmeinsurance.sample.Constants.META_ISSUER;
 import static com.acmeinsurance.sample.Constants.META_JWKS_URI;
 import static com.acmeinsurance.sample.Constants.META_TOKEN_ENDPOINT;
+import static com.acmeinsurance.sample.Constants.OIDC_DISCOVERY;
 import static com.acmeinsurance.sample.Constants.PARAM_CLIENT_ID;
 import static com.acmeinsurance.sample.Constants.PARAM_CODE;
 import static com.acmeinsurance.sample.Constants.PARAM_CODE_CHALLENGE;
@@ -22,6 +23,7 @@ import static com.acmeinsurance.sample.Constants.PARAM_CODE_VERIFIER;
 import static com.acmeinsurance.sample.Constants.PARAM_GRANT_TYPE;
 import static com.acmeinsurance.sample.Constants.PARAM_REDIRECT_URI;
 import static com.acmeinsurance.sample.Constants.PARAM_REFRESH_TOKEN;
+import static com.acmeinsurance.sample.Constants.PARAM_SCOPE;
 import static com.acmeinsurance.sample.Constants.PARAM_RESPONSE_TYPE;
 import static com.acmeinsurance.sample.Constants.PARAM_STATE;
 import static com.acmeinsurance.sample.Constants.PKCE_METHOD_S256;
@@ -67,6 +69,9 @@ public class AuthorizationServer {
     }
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    private static final String ENTRA_BASE_SCOPES = "openid offline_access ";
+    private static final String API_URI_PREFIX = "api://";
+    private static final String API_SCOPE = "/access";
 
     private final SampleConfig cfg;
     private final ObjectMapper json;
@@ -86,10 +91,12 @@ public class AuthorizationServer {
     public Metadata metadata() throws OAuthException {
         Metadata m = metadata.get();
         if (m == null) {
-            final JsonNode doc = get(cfg.auth().serverUrl() + WELL_KNOWN_METADATA);
+            final JsonNode doc = get(cfg.entraSignIn() ? cfg.signInService() + OIDC_DISCOVERY
+                    : cfg.auth().serverUrl() + WELL_KNOWN_METADATA);
             m = new Metadata(doc.path(META_ISSUER).asText(), doc.path(META_AUTHORIZATION_ENDPOINT).asText(),
                     doc.path(META_TOKEN_ENDPOINT).asText(), doc.path(META_JWKS_URI).asText());
-            if (!cfg.auth().serverUrl().equals(m.issuer())) {
+            // Entra's issuer (https://{tenant}.ciamlogin.com/{tenant}/v2.0) differs from its authority's address.
+            if (!cfg.entraSignIn() && !cfg.auth().serverUrl().equals(m.issuer())) {
                 throw new OAuthException(ERROR_INVALID_METADATA, "The token service names its issuer "
                         + m.issuer() + ", not " + cfg.auth().serverUrl() + ".");
             }
@@ -105,8 +112,11 @@ public class AuthorizationServer {
     public URI authorizationUrl(final String state, final String codeChallenge) throws OAuthException {
         final Map<String, String> q = new LinkedHashMap<>();
         q.put(PARAM_RESPONSE_TYPE, RESPONSE_TYPE_CODE);
-        q.put(PARAM_CLIENT_ID, cfg.auth().clientId());
+        q.put(PARAM_CLIENT_ID, cfg.clientId());
         q.put(PARAM_REDIRECT_URI, cfg.redirectUri());
+        if (cfg.entraSignIn()) {
+            q.put(PARAM_SCOPE, entraScope());
+        }
         q.put(PARAM_STATE, state);
         q.put(PARAM_CODE_CHALLENGE, codeChallenge);
         q.put(PARAM_CODE_CHALLENGE_METHOD, PKCE_METHOD_S256);
@@ -135,11 +145,20 @@ public class AuthorizationServer {
         return tokenRequest(form, refreshToken);
     }
 
-    private Tokens tokenRequest(final Map<String, String> form, final String previousRefresh) throws OAuthException {
+    /** OpenID Connect, a refresh token, and acme-insurance-api's access scope (its token carries the roles). */
+    private String entraScope() {
+        return ENTRA_BASE_SCOPES + API_URI_PREFIX + cfg.audience() + API_SCOPE;
+    }
+
+    private Tokens tokenRequest(final Map<String, String> grant, final String previousRefresh) throws OAuthException {
+        final Map<String, String> form = new LinkedHashMap<>(grant);
+        if (cfg.entraSignIn()) {
+            form.put(PARAM_SCOPE, entraScope());
+        }
         final HttpRequest req = request(metadata().tokenEndpoint())
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON)
-                .header(HttpHeaders.AUTHORIZATION, basic(cfg.auth().clientId(), cfg.auth().clientSecret()))
+                .header(HttpHeaders.AUTHORIZATION, basic(cfg.clientId(), cfg.clientSecret()))
                 .POST(HttpRequest.BodyPublishers.ofString(encode(form)))
                 .build();
         final HttpResponse<String> res = send(req);

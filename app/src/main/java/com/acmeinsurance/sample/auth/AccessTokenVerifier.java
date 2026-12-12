@@ -1,11 +1,14 @@
 package com.acmeinsurance.sample.auth;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import org.jose4j.jwa.AlgorithmConstraints;
 import org.jose4j.jwk.HttpsJwks;
@@ -23,14 +26,18 @@ import static com.acmeinsurance.sample.Constants.ADDRESS_POSTAL_CODE;
 import static com.acmeinsurance.sample.Constants.ADDRESS_REGION;
 import static com.acmeinsurance.sample.Constants.ADDRESS_STREET;
 import static com.acmeinsurance.sample.Constants.CLAIM_ADDRESS;
+import static com.acmeinsurance.sample.Constants.CLAIM_ADDRESS_LINE2;
 import static com.acmeinsurance.sample.Constants.CLAIM_EMAIL;
 import static com.acmeinsurance.sample.Constants.CLAIM_FEATURES;
 import static com.acmeinsurance.sample.Constants.CLAIM_NAME;
 import static com.acmeinsurance.sample.Constants.CLAIM_PHONE_NUMBER;
 import static com.acmeinsurance.sample.Constants.CLAIM_POLICIES;
 import static com.acmeinsurance.sample.Constants.CLAIM_PREFERRED_USERNAME;
+import static com.acmeinsurance.sample.Constants.CLAIM_ROLES;
+import static com.acmeinsurance.sample.Constants.CLAIM_UID;
 import static com.acmeinsurance.sample.Constants.CLAIM_USER_TYPE;
 import static com.acmeinsurance.sample.Constants.TOKEN_TYPE_ACCESS;
+import static com.acmeinsurance.sample.Constants.TOKEN_TYPE_JWT;
 import com.acmeinsurance.sample.SampleConfig;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -50,6 +57,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 public class AccessTokenVerifier {
 
     private static final int CLOCK_SKEW_SECONDS = 30;
+    private static final String API_URI_PREFIX = "api://";
 
     private final AuthorizationServer server;
     private final SampleConfig cfg;
@@ -78,9 +86,9 @@ public class AccessTokenVerifier {
                     .setVerificationKeyResolver(new HttpsJwksVerificationKeyResolver(new HttpsJwks(md.jwksUri())))
                     .setJwsAlgorithmConstraints(AlgorithmConstraints.ConstraintType.PERMIT,
                             AlgorithmIdentifiers.RSA_USING_SHA256)
-                    .setExpectedType(true, TOKEN_TYPE_ACCESS)
+                    .setExpectedType(true, cfg.entraSignIn() ? TOKEN_TYPE_JWT : TOKEN_TYPE_ACCESS)
                     .setExpectedIssuer(md.issuer())
-                    .setExpectedAudience(cfg.auth().audience())
+                    .setExpectedAudience(cfg.audience(), API_URI_PREFIX + cfg.audience())
                     .setRequireExpirationTime()
                     .setRequireSubject()
                     .setAllowedClockSkewInSeconds(CLOCK_SKEW_SECONDS)
@@ -90,9 +98,15 @@ public class AccessTokenVerifier {
         return c;
     }
 
-    private static Member member(final JwtClaims c) throws MalformedClaimException {
-        final List<String> policies = c.hasClaim(CLAIM_POLICIES) ? c.getStringListClaimValue(CLAIM_POLICIES) : null;
-        return new Member(c.getSubject(), c.getStringClaimValue(CLAIM_PREFERRED_USERNAME),
+    /**
+     * Who signed in, from either kind of token: the token service's (preferred_username, features, address object)
+     * or Entra's (uid, roles, flat address claims from the claims-mapping policy; policies may be one string).
+     */
+    static Member member(final JwtClaims c) throws MalformedClaimException {
+        final List<String> policies = strings(c, CLAIM_POLICIES);
+        final String username = c.hasClaim(CLAIM_UID) ? c.getStringClaimValue(CLAIM_UID)
+                : c.getStringClaimValue(CLAIM_PREFERRED_USERNAME);
+        return new Member(c.getSubject(), username,
                 c.getStringClaimValue(CLAIM_NAME), c.getStringClaimValue(CLAIM_EMAIL),
                 c.getStringClaimValue(CLAIM_USER_TYPE), policies == null ? null : List.copyOf(policies), features(c),
                 c.getStringClaimValue(CLAIM_PHONE_NUMBER), address(c),
@@ -100,10 +114,39 @@ public class AccessTokenVerifier {
                 Collections.unmodifiableMap(new LinkedHashMap<>(c.getClaimsMap())));
     }
 
-    /** The features claim: an object of feature names, each with a list of permission names. */
+    /** A claim holding a list of strings or a single string; null when the token has none. */
+    private static List<String> strings(final JwtClaims c, final String name) throws MalformedClaimException {
+        if (!c.hasClaim(name)) {
+            return null;
+        }
+        if (c.getClaimValue(name) instanceof final String one) {
+            return one.isBlank() ? List.of() : List.of(one);
+        }
+        return List.copyOf(c.getStringListClaimValue(name));
+    }
+
+    /**
+     * The features: the token service's features claim (an object of feature names, each with a list of permission
+     * names), or Entra's roles claim (feature.permission, or the feature alone).
+     */
     private static Map<String, List<String>> features(final JwtClaims c) throws MalformedClaimException {
         if (!c.hasClaim(CLAIM_FEATURES)) {
-            return Collections.emptyMap();
+            final List<String> roles = strings(c, CLAIM_ROLES);
+            if (roles == null) {
+                return null;
+            }
+            final Map<String, List<String>> out = new LinkedHashMap<>();
+            for (final String r : roles) {
+                final int dot = r.indexOf('.');
+                final List<String> perms = out.computeIfAbsent(dot < 0 ? r : r.substring(0, dot),
+                        k -> new ArrayList<>());
+                if (dot >= 0) {
+                    perms.add(r.substring(dot + 1));
+                }
+            }
+            final Map<String, List<String>> frozen = new LinkedHashMap<>();
+            out.forEach((k, v) -> frozen.put(k, List.copyOf(v)));
+            return Collections.unmodifiableMap(frozen);
         }
         if (!(c.getClaimValue(CLAIM_FEATURES) instanceof final Map<?, ?> f)) {
             throw new MalformedClaimException("The features claim is not an object.");
@@ -119,16 +162,38 @@ public class AccessTokenVerifier {
         return Collections.unmodifiableMap(out);
     }
 
-    /** The address claim: a JSON object of strings, each member optional. */
+    /**
+     * The address claim: a JSON object of strings, each member optional. Entra's tokens carry the parts as separate
+     * claims instead (street_address, address_line2, locality, region, postal_code).
+     */
     private static Member.Address address(final JwtClaims c) throws MalformedClaimException {
         if (!(c.getClaimValue(CLAIM_ADDRESS) instanceof final Map<?, ?> a)) {
             if (c.hasClaim(CLAIM_ADDRESS)) {
                 throw new MalformedClaimException("The address claim is not an object.");
             }
-            return null;
+            return flatAddress(c);
         }
         return new Member.Address(lines(a.get(ADDRESS_STREET)), text(a.get(ADDRESS_LOCALITY)),
                 text(a.get(ADDRESS_REGION)), text(a.get(ADDRESS_POSTAL_CODE)), lines(a.get(ADDRESS_FORMATTED)));
+    }
+
+    private static Member.Address flatAddress(final JwtClaims c) {
+        final List<String> street = new ArrayList<>();
+        lines(c.getClaimValue(ADDRESS_STREET)).forEach(street::add);
+        lines(c.getClaimValue(CLAIM_ADDRESS_LINE2)).forEach(street::add);
+        final String city = text(c.getClaimValue(ADDRESS_LOCALITY));
+        final String region = text(c.getClaimValue(ADDRESS_REGION));
+        final String zip = text(c.getClaimValue(ADDRESS_POSTAL_CODE));
+        if (street.isEmpty() && city == null && region == null && zip == null) {
+            return null;
+        }
+        final List<String> formatted = new java.util.ArrayList<>(street);
+        final String last = String.join(" ", Stream.of(city == null ? null : city + ",", region, zip)
+                .filter(Objects::nonNull).toList()).replaceAll(",$", "");
+        if (!last.isBlank()) {
+            formatted.add(last);
+        }
+        return new Member.Address(List.copyOf(street), city, region, zip, List.copyOf(formatted));
     }
 
     private static List<String> lines(final Object v) {

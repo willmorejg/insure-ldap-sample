@@ -29,6 +29,11 @@ public enum Constants {
     public static final String CLAIM_POLICIES = "policies";
     public static final String CLAIM_FEATURES = "features";
     public static final String CLAIM_ACCOUNTS = "accounts";
+    /** Entra ID access tokens: the app roles held (features, feature.permission). */
+    public static final String CLAIM_ROLES = "roles";
+    /** Entra ID access tokens: the user name (uid extension), and address line 2, from the claims-mapping policy. */
+    public static final String CLAIM_UID = "uid";
+    public static final String CLAIM_ADDRESS_LINE2 = "address_line2";
 
     // Members of the address claim (OpenID Connect Core, section 5.1.1).
     public static final String ADDRESS_FORMATTED = "formatted";
@@ -82,6 +87,11 @@ public enum Constants {
     public static final String META_TOKEN_ENDPOINT = "token_endpoint";
     public static final String META_JWKS_URI = "jwks_uri";
     public static final String WELL_KNOWN_METADATA = "/.well-known/oauth-authorization-server";
+    /** OpenID Connect discovery below an Entra External ID authority. */
+    public static final String OIDC_DISCOVERY = "/v2.0/.well-known/openid-configuration";
+    public static final String PARAM_SCOPE = "scope";
+    /** The typ of Entra's access tokens (the token service's are at+jwt). */
+    public static final String TOKEN_TYPE_JWT = "JWT";
 
     // Fields of this app's /api/policies answer.
     public static final String JSON_MEMBER = "member";

@@ -6,7 +6,7 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
 
 ## State (2026-12-04)
 - `app/`: Quarkus 3.40.1, Java 25, Gradle 9.9.1 wrapper (Groovy DSL). Build with
-  `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew build`: 41 tests against `FakeTokenService`.
+  `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew build`: 44 tests against `FakeTokenService`.
 - Run end to end on 2026-12-04 against the live sf-ldap-sync stack: sign-in as both demo members in headless
   Chromium (desktop and 390px), 403 on the other member's policy, token page, sign-out; `/api/policies` with a
   real token from `demo-app` (200, 403 `insufficient_scope`, 401 `invalid_token`).
@@ -30,9 +30,15 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
   `quarkus-jacoco` records the @QuarkusTest classes, Gradle's agent skips `*QuarkusClassLoader`, and
   `jacocoTestReport` merges both. 90.0% of lines locally (2026-12-04).
 
+- Entra sign-in (2026-12-11, branch `feat/use-entra`): `SAMPLE_AUTH=entra` (`sample.auth.provider`) makes Entra ID
+  the sign-in service: OIDC discovery at `ENTRA_AUTHORITY`/v2.0/.well-known/openid-configuration, scope
+  `openid offline_access api://{api}/access`, tokens of typ `JWT` for acme-insurance-api. `AccessTokenVerifier.member`
+  reads both token kinds (uid or preferred_username; features or roles; address object or flat claims; policies a
+  list or one string). `EntraClaimsTest` covers the Entra shapes.
+
 ## Rules
 - The app trusts only verified access tokens: RS256 from the JWKS, `typ at+jwt`, `iss` = `AUTH_SERVER_URL`,
-  `aud`, `exp`. It never reads the directory.
+  `aud`, `exp` (with Entra: typ `JWT`, the issuer from Entra's discovery document, `aud` acme-insurance-api). It never reads the directory.
 - Authorization lives in `PolicyService`, and nowhere else: a policy number must be in the `policies` claim (check
   that before the catalog, so a refusal does not reveal whether a policy exists); maintenance needs the `tester`
   feature in the `features` claim (`canMaintain`, checked again in every maintenance method). One level: no

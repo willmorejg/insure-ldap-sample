@@ -88,7 +88,7 @@ public final class Pages {
         if (member(sid).isPresent()) {
             return Response.seeOther(POLICIES_PAGE).build();
         }
-        return Response.ok(Templates.home(cfg.auth().serverUrl())).build();
+        return Response.ok(Templates.home(cfg.signInService())).build();
     }
 
     /** Starts the sign-in: a session for this browser, then off to the token service's login page. */

@@ -200,6 +200,8 @@ insure-ldap-sample/
 | `AUTH_AUDIENCE` | `acmeinsurance` | sf-ldap-sync's `AUTH_AUDIENCE` |
 | `SAMPLE_PUBLIC_URL` | `http://localhost:8086` | the redirect URI is this plus `/callback`, registered on the client |
 | `SAMPLE_CLIENT_ID` | `insure-sample` | |
+| `SAMPLE_AUTH` | `token-service` | `entra`: people sign in through Microsoft Entra ID with an emailed one-time code, and the app trusts Entra's access tokens (see below) |
+| `ENTRA_AUTHORITY`, `ENTRA_API_APP_ID`, `ENTRA_SAMPLE_CLIENT_ID`, `ENTRA_SAMPLE_CLIENT_SECRET` | (none) | written by sf-ldap-sync's `entra/setup.sh`; used with `SAMPLE_AUTH=entra` |
 | `SAMPLE_DB_PATH` | `data/policies.db` | the policies database (compose: `/app/data/policies.db` on a volume) |
 | `SAMPLE_HOST`, `SAMPLE_PORT` | `127.0.0.1`, `8086` | where the app listens |
 | `LOG_JSON` | `false` | `true` writes every log line as JSON, however the app is started |
@@ -209,6 +211,17 @@ insure-ldap-sample/
 The compose file uses host networking so the app calls the token service at the same `http://localhost:8080`
 the browser uses, which is also the issuer in every token. On a real deployment both would be one public HTTPS
 URL, and the session cookie gets `Secure` automatically when `SAMPLE_PUBLIC_URL` is `https:`.
+
+## Signing in through Microsoft Entra ID (`SAMPLE_AUTH=entra`)
+
+With sf-ldap-sync on Entra ID (its `docs/entra.md`, branch `feat/use-entra`), `SAMPLE_AUTH=entra` sends people to
+Entra's sign-in page instead of the token service's. They sign in with a one-time code emailed to them. The app
+reads Entra's OpenID Connect discovery document (`ENTRA_AUTHORITY`), asks for acme-insurance-api's `access` scope,
+and checks Entra's access tokens: RS256 from Entra's keys, typ `JWT`, Entra's issuer, audience acme-insurance-api.
+Entra puts our attributes in the token through a claims-mapping policy: `uid`, `user_type`, `policies`, `name`,
+`email`, `phone_number` and the address as separate claims (`street_address`, `address_line2`, `locality`,
+`region`, `postal_code`). Features arrive as `roles`: `tester`, or `feature.permission`. The rules do not change:
+a policy number must be in `policies`, and `/manage` needs `tester`.
 
 ## Logging
 
@@ -242,7 +255,7 @@ request and its response, that share a **trace ID**:
 
 ## Tests
 
-`cd app && ./gradlew build` runs 41 tests against `FakeTokenService`, a JDK HTTP server that publishes metadata
+`cd app && ./gradlew build` runs 44 tests against `FakeTokenService`, a JDK HTTP server that publishes metadata
 and a JWKS and checks the client secret, redirect URI and PKCE verifier as the real token service does. They
 cover the redirect to the login page, state and PKCE failures, a member seeing only their policies, an agent
 turned away, refresh before expiry and a refused refresh, and the API refusing forged, unsigned, expired,
