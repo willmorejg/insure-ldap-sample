@@ -86,6 +86,7 @@ public enum Constants {
     public static final String META_AUTHORIZATION_ENDPOINT = "authorization_endpoint";
     public static final String META_TOKEN_ENDPOINT = "token_endpoint";
     public static final String META_JWKS_URI = "jwks_uri";
+    public static final String META_END_SESSION_ENDPOINT = "end_session_endpoint";
     public static final String WELL_KNOWN_METADATA = "/.well-known/oauth-authorization-server";
     /** OpenID Connect discovery below an Entra External ID authority. */
     public static final String OIDC_DISCOVERY = "/v2.0/.well-known/openid-configuration";

@@ -223,6 +223,9 @@ Entra puts our attributes in the token through a claims-mapping policy: `uid`, `
 `region`, `postal_code`). Features arrive as `roles`: `tester`, or `feature.permission`. The rules do not change:
 a policy number must be in `policies`, and `/manage` needs `tester`.
 
+Signing out ends the session here and then goes to Entra's sign-out page, because Entra keeps a session of its own
+in the browser. Entra sends the browser back to `/callback` without a code, which shows the home page.
+
 ## Logging
 
 Every request to the app (pages and `/api/policies`; not the stylesheet) is logged at INFO as two lines, the

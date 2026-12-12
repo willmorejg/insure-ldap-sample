@@ -34,7 +34,9 @@ stack's token service on http://localhost:8080 and the entries `scripts/setup-ld
   the sign-in service: OIDC discovery at `ENTRA_AUTHORITY`/v2.0/.well-known/openid-configuration, scope
   `openid offline_access api://{api}/access`, tokens of typ `JWT` for acme-insurance-api. `AccessTokenVerifier.member`
   reads both token kinds (uid or preferred_username; features or roles; address object or flat claims; policies a
-  list or one string). `EntraClaimsTest` covers the Entra shapes.
+  list or one string). `EntraClaimsTest` covers the Entra shapes. Sign-out goes on to Entra's `end_session_endpoint`
+  and comes back to `/callback` with no parameters; the CSP's `form-action` names Entra's origin, or Chrome blocks the
+  form's redirect (`EntraSignOutTest`).
 
 ## Rules
 - The app trusts only verified access tokens: RS256 from the JWKS, `typ at+jwt`, `iss` = `AUTH_SERVER_URL`,

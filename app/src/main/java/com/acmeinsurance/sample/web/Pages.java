@@ -104,12 +104,18 @@ public final class Pages {
         }
     }
 
-    /** Where the token service sends the browser back, with a code (or an error) and the state. */
+    /**
+     * Where the token service sends the browser back, with a code (or an error) and the state. With none of them,
+     * Entra has finished signing the member out.
+     */
     @GET
     @Path(PATH_CALLBACK)
     public Response callback(@CookieParam(COOKIE_SESSION) final String sid, @QueryParam(PARAM_CODE) final String code,
                              @QueryParam(PARAM_STATE) final String state, @QueryParam(PARAM_ERROR) final String error,
                              @QueryParam(PARAM_ERROR_DESCRIPTION) final String description) {
+        if (code == null && state == null && error == null) {
+            return Response.seeOther(HOME_PAGE).build();
+        }
         final Optional<WebSession> session = sessions.find(sid);
         if (error != null) {
             session.ifPresent(s -> s.pending(null));
@@ -178,12 +184,15 @@ public final class Pages {
         return Response.ok(Templates.token(m.get(), header(jwt), claims(m.get()), left)).build();
     }
 
-    /** Forgets the tokens here. The token service keeps no sign-in session of its own, so that is all it takes. */
+    /**
+     * Forgets the tokens here. The token service keeps no sign-in session of its own, so that is all it takes; Entra
+     * does, so the browser goes there next.
+     */
     @POST
     @Path(PATH_LOGOUT)
     public Response logout(@CookieParam(COOKIE_SESSION) final String sid) {
         sessions.remove(sid);
-        return Response.seeOther(HOME_PAGE).cookie(expired()).build();
+        return Response.seeOther(signIn.signOutUrl().orElse(HOME_PAGE)).cookie(expired()).build();
     }
 
     private Optional<Member> member(final String sid) {

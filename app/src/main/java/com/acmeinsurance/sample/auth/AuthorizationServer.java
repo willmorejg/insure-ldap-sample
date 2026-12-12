@@ -11,6 +11,7 @@ import static com.acmeinsurance.sample.Constants.JSON_ERROR_DESCRIPTION;
 import static com.acmeinsurance.sample.Constants.JSON_EXPIRES_IN;
 import static com.acmeinsurance.sample.Constants.JSON_REFRESH_TOKEN;
 import static com.acmeinsurance.sample.Constants.META_AUTHORIZATION_ENDPOINT;
+import static com.acmeinsurance.sample.Constants.META_END_SESSION_ENDPOINT;
 import static com.acmeinsurance.sample.Constants.META_ISSUER;
 import static com.acmeinsurance.sample.Constants.META_JWKS_URI;
 import static com.acmeinsurance.sample.Constants.META_TOKEN_ENDPOINT;
@@ -43,6 +44,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -65,13 +67,15 @@ import jakarta.ws.rs.core.MediaType;
 public class AuthorizationServer {
 
     /** The endpoints, read once from the token service's RFC 8414 metadata. */
-    public record Metadata(String issuer, String authorizationEndpoint, String tokenEndpoint, String jwksUri) {
+    public record Metadata(String issuer, String authorizationEndpoint, String tokenEndpoint, String jwksUri,
+                           String endSessionEndpoint) {
     }
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final String ENTRA_BASE_SCOPES = "openid offline_access ";
     private static final String API_URI_PREFIX = "api://";
     private static final String API_SCOPE = "/access";
+    private static final String POST_LOGOUT_REDIRECT_URI = "post_logout_redirect_uri";
 
     private final SampleConfig cfg;
     private final ObjectMapper json;
@@ -94,7 +98,8 @@ public class AuthorizationServer {
             final JsonNode doc = get(cfg.entraSignIn() ? cfg.signInService() + OIDC_DISCOVERY
                     : cfg.auth().serverUrl() + WELL_KNOWN_METADATA);
             m = new Metadata(doc.path(META_ISSUER).asText(), doc.path(META_AUTHORIZATION_ENDPOINT).asText(),
-                    doc.path(META_TOKEN_ENDPOINT).asText(), doc.path(META_JWKS_URI).asText());
+                    doc.path(META_TOKEN_ENDPOINT).asText(), doc.path(META_JWKS_URI).asText(),
+                    doc.path(META_END_SESSION_ENDPOINT).asText());
             // Entra's issuer (https://{tenant}.ciamlogin.com/{tenant}/v2.0) differs from its authority's address.
             if (!cfg.entraSignIn() && !cfg.auth().serverUrl().equals(m.issuer())) {
                 throw new OAuthException(ERROR_INVALID_METADATA, "The token service names its issuer "
@@ -121,6 +126,16 @@ public class AuthorizationServer {
         q.put(PARAM_CODE_CHALLENGE, codeChallenge);
         q.put(PARAM_CODE_CHALLENGE_METHOD, PKCE_METHOD_S256);
         return URI.create(metadata().authorizationEndpoint() + "?" + encode(q));
+    }
+
+    /**
+     * Where to send the browser to sign out of Entra too: it keeps its own session in the browser, so otherwise the
+     * next sign-in goes straight through. It comes back only to an address registered for the app: the redirect URI.
+     * Empty with the token service, which keeps no session.
+     */
+    public Optional<URI> signOutUrl() throws OAuthException {
+        return cfg.entraSignIn() ? Optional.of(URI.create(metadata().endSessionEndpoint() + "?"
+                + encode(Map.of(POST_LOGOUT_REDIRECT_URI, cfg.redirectUri())))) : Optional.empty();
     }
 
     /** Step 2: redeems the code from the redirect, with the PKCE verifier and the exact same redirect URI. */
