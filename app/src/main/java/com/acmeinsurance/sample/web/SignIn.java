@@ -108,6 +108,16 @@ public class SignIn {
         }
     }
 
+    /** Where the browser goes after signing out here: Entra's sign-out page, or empty when there is nothing to end. */
+    Optional<URI> signOutUrl() {
+        try {
+            return server.signOutUrl();
+        } catch (final OAuthException e) {
+            LOG.warnf("signed out here, but not of Entra: %s", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
     /** Constant-time comparison, so response timing does not reveal how much of a guessed state matched. */
     private static boolean sameText(final String a, final String b) {
         return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));

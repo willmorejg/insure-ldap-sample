@@ -22,9 +22,11 @@ import static com.acmeinsurance.sample.Constants.JSON_EXPIRES_IN;
 import static com.acmeinsurance.sample.Constants.JSON_REFRESH_TOKEN;
 import static com.acmeinsurance.sample.Constants.JSON_TOKEN_TYPE;
 import static com.acmeinsurance.sample.Constants.META_AUTHORIZATION_ENDPOINT;
+import static com.acmeinsurance.sample.Constants.META_END_SESSION_ENDPOINT;
 import static com.acmeinsurance.sample.Constants.META_ISSUER;
 import static com.acmeinsurance.sample.Constants.META_JWKS_URI;
 import static com.acmeinsurance.sample.Constants.META_TOKEN_ENDPOINT;
+import static com.acmeinsurance.sample.Constants.OIDC_DISCOVERY;
 import static com.acmeinsurance.sample.Constants.PARAM_CODE;
 import static com.acmeinsurance.sample.Constants.PARAM_CODE_VERIFIER;
 import static com.acmeinsurance.sample.Constants.PARAM_GRANT_TYPE;
@@ -82,6 +84,9 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
     public static final String AUTHORIZE_PATH = "/oauth2/authorize";
     public static final String TOKEN_PATH = "/oauth2/token";
     public static final String JWKS_PATH = "/oauth2/jwks";
+    /** A tenant of Entra ID on the same server: only its discovery document. */
+    public static final String ENTRA_PATH = "/tenant";
+    public static final String ENTRA_LOGOUT_PATH = ENTRA_PATH + "/oauth2/v2.0/logout";
     private static final String INVALID_CLIENT = "invalid_client";
     private static final String INVALID_GRANT = "invalid_grant";
     private static final String UNSUPPORTED_GRANT_TYPE = "unsupported_grant_type";
@@ -111,13 +116,15 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             issuer = "http://127.0.0.1:" + server.getAddress().getPort();
             server.createContext(WELL_KNOWN_METADATA, this::metadata);
+            server.createContext(ENTRA_PATH + OIDC_DISCOVERY, this::discovery);
             server.createContext(JWKS_PATH, this::jwks);
             server.createContext(TOKEN_PATH, this::token);
             server.start();
         } catch (final IOException | JoseException e) {
             throw new IllegalStateException(e);
         }
-        return Map.of(CONFIG_PREFIX + ".auth.server-url", issuer, CONFIG_PREFIX + ".auth.audience", AUDIENCE);
+        return Map.of(CONFIG_PREFIX + ".auth.server-url", issuer, CONFIG_PREFIX + ".auth.audience", AUDIENCE,
+                CONFIG_PREFIX + ".entra.authority", issuer + ENTRA_PATH);
     }
 
     @Override
@@ -210,6 +217,11 @@ public final class FakeTokenService implements QuarkusTestResourceLifecycleManag
     private void metadata(final HttpExchange x) throws IOException {
         send(x, 200, json(Map.of(META_ISSUER, issuer, META_AUTHORIZATION_ENDPOINT, issuer + AUTHORIZE_PATH,
                 META_TOKEN_ENDPOINT, issuer + TOKEN_PATH, META_JWKS_URI, issuer + JWKS_PATH)));
+    }
+
+    private void discovery(final HttpExchange x) throws IOException {
+        send(x, 200, json(Map.of(META_ISSUER, issuer + ENTRA_PATH + "/v2.0",
+                META_END_SESSION_ENDPOINT, issuer + ENTRA_LOGOUT_PATH)));
     }
 
     private void jwks(final HttpExchange x) throws IOException {
