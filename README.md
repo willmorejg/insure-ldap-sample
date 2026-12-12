@@ -1,4 +1,4 @@
-# Insure sample: a member portal on the Acme Insurance token service
+# Insure sample: a member portal signing in through Microsoft Entra ID
 
 <center><sm><b>SonarQube:</b></sm></center>
 
@@ -9,26 +9,53 @@
 [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=willmorejg_insure-ldap-sample&metric=security_rating)](https://sonarcloud.io/summary/overall?id=willmorejg_insure-ldap-sample)
 
 
-A deliberately small app that shows how an application uses the token service in
-[`../sf-ldap-sync`](../sf-ldap-sync) for **authentication** (who signed in) and **authorization** (what they may see),
-with OAuth 2.0 and JWT access tokens. A member signs in and sees their insurance policies, and only theirs.
+A deliberately small app that shows how an application uses the Acme Insurance directory, Microsoft Entra ID, set up by
+[`../sf-ldap-sync`](../sf-ldap-sync), for **authentication** (who signed in) and **authorization** (what they may see),
+with OpenID Connect, OAuth 2.0 and JWT access tokens. A member signs in and sees their insurance policies, and only theirs.
 
 The app keeps no passwords and no user table, and it never asks the directory anything. Everything it knows about
 the member comes from a signed access token:
 
 | Concern | Where it is decided |
 |---|---|
-| Who may sign in, password checks, lockout | the token service (binding to OpenLDAP; the password policy applies) |
-| Which policies a member holds | the directory: `acmePolicyNumber` on the member's entry |
-| Getting that into the app | the token service copies it into the access token's `policies` claim |
+| Who may sign in | Entra: people in the tenant whose account is enabled, with a one-time code sent to their email |
+| Which policies a member holds | the directory: the policy numbers on the member's record (`acmePolicyNumber`) |
+| Getting that into the app | Entra copies them into the access token's `policies` claim |
 | Trusting the claim | this app verifies the token's signature, type, issuer, audience and expiry |
 | Showing a policy | this app: only if its number is in `policies` (`PolicyService`) |
 
-It runs on its own (its own Gradle build, image and compose file) and needs sf-ldap-sync's stack only at run time.
+It runs on its own (its own Gradle build, image and compose file). `SAMPLE_AUTH` picks who signs people in:
+
+| `SAMPLE_AUTH` | Signs people in | Needs |
+|---|---|---|
+| `entra` | Microsoft Entra ID, with an emailed code | the tenant prepared by sf-ldap-sync's `entra/setup.sh` |
+| `token-service` | sf-ldap-sync's token service, with a password from OpenLDAP | that stack running with OpenLDAP |
+
+Entra replaces OpenLDAP and the token service, which stay until the move is finished. Until then `token-service` is
+still the default when `SAMPLE_AUTH` is not set. What the app may show does not depend on the choice.
 
 ## Running it
 
-1. Start sf-ldap-sync (`podman-compose up -d` there). The token service must answer on http://localhost:8080.
+### On Microsoft Entra ID
+
+1. In sf-ldap-sync, prepare the tenant once (its [docs/entra.md](../sf-ldap-sync/docs/entra.md)). `entra/setup.sh`
+   registers this app as insure-sample and writes the `ENTRA_*` values to this project's `.env`.
+2. Here, in `.env` (`cp .env.example .env` first, if there is none): set `SAMPLE_AUTH=entra`, and any 32+ characters as
+   `SAMPLE_CLIENT_SECRET`, which compose insists on although Entra does not use it.
+3. Build and start the app (the image build runs the tests):
+   ```bash
+   podman-compose up --build -d
+   ```
+4. In InsureDirectory (http://localhost:8080, with `DIRECTORY=entra`), add a member with **their own email address** and
+   one or more policy numbers, for example HO-2026-000101 and PA-2026-000102, which the app has details for.
+5. Open http://localhost:8086/ and sign in with that address and the code Entra sends to it.
+
+For several test people with one mailbox, use tagged addresses such as `you+member@example.com`. To try **Manage
+policies**, add someone as an "other" user with the `tester` feature.
+
+### On OpenLDAP
+
+1. Start sf-ldap-sync with `DIRECTORY=ldap` (`podman-compose up -d` there). The token service must answer on http://localhost:8080.
 2. Here: `cp .env.example .env` and fill in `SAMPLE_CLIENT_SECRET` (32+ characters, for example from
    `openssl rand -base64 33`) and `DEMO_MEMBER_PASSWORD` (12+ characters, mixed classes).
 3. Register the app, two demo members, the `tester` feature and a demo tester in the directory, as the rootdn (reads `LDAP_ADMIN_PASSWORD` from
@@ -51,7 +78,7 @@ It runs on its own (its own Gradle build, image and compose file) and needs sf-l
 | `demo.member2` (Riley Member) | PA-2026-000201 | 400 Vine Street, Cincinnati, OH 45202 |
 
 Try opening the other member's policy in the address bar (http://localhost:8086/policies/PA-2026-000201 as
-demo.member1): it answers 403. **My token** shows every claim of the access token, with what each is for.
+demo.member1, or as your own member): it answers 403. **My token** shows every claim of the access token, with what each is for.
 The policy details also cover the CSV sample members of sf-ldap-sync (`m100001`, `m100002`), if they have been
 loaded and given passwords.
 
@@ -64,33 +91,64 @@ insure-ldap-sample_sample-data`) or the file.
 
 Signed in as a **tester**, **Manage policies** (http://localhost:8086/manage) lists every policy, and adds,
 changes and deletes them: number, product, insured, status, term, annual premium and coverages. A tester is a
-user whose access token's `features` claim has `tester`: the directory feature `cn=tester,ou=features`, granted
-through `acmeFeatureDN`. There is one level of access: a tester can read and change everything.
+user with the directory feature `tester`. The access token says so: in `roles` from Entra, in the `features` claim from
+the token service. There is one level of access: a tester can read and change everything.
 
-The token service puts the `features` claim only in tokens of agents, internal and "other" users
+**On Entra**, the feature is the app role `tester`. Give it in InsureDirectory, in the person's **Features** field.
+Members have no such field there, so a tester is an agent, an internal or an "other" user.
+
+**On OpenLDAP**, the token service puts the `features` claim only in tokens of agents, internal and "other" users
 (`auth.claims.features-for` in sf-ldap-sync), so grant `tester` to one of those; a member with it would not get
 it in their token. `demo.tester` is an "other" user with the feature and no policies, so the app sends them
 straight to **Manage policies**. A tester who also holds policies sees **My policies** too, and every change shows
 up there at once. Changes are logged (`Policy TS-1 changed by demo.tester`) with the request's trace ID.
 
 To make someone else a tester, add `acmeFeatureDN: cn=tester,ou=features,dc=acmeinsurance,dc=com` to their entry
-(InsureDirectory or phpLDAPadmin; their entry needs the `acmeFeatureAccess` class). It takes effect with their next
-access token: a refresh (within 15 minutes) or the next sign-in. Removing it takes effect the same way.
+(InsureDirectory or phpLDAPadmin; their entry needs the `acmeFeatureAccess` class).
+
+A granted or removed feature takes effect with the person's next access token: at the next sign-in, or when the app
+refreshes the token, within about 90 minutes on Entra and 15 minutes on OpenLDAP.
 
 **My contact details** on the policies page shows the member's phone and mailing address. They too come from
-the token: the token service adds the OpenID Connect `phone_number` and `address` claims (`formatted`,
-`street_address`, `locality`, `region`, `postal_code`) for members and "other" users, from `telephoneNumber`,
-`street`, `acmeAddressLine2`, `l`, `st` and `postalCode`. The app asks the directory nothing.
+the token. Entra sends `phone_number` and each part of the address as a claim of its own (`street_address`,
+`address_line2`, `locality`, `region`, `postal_code`). The token service sends `phone_number` and one OpenID Connect
+`address` object, for members and "other" users. The app asks the directory nothing.
 
-To change what a member sees, change `acmePolicyNumber` (or the address) on their entry (InsureDirectory or phpLDAPadmin). The
-next access token carries the change: on a refresh (within 15 minutes) or the next sign-in.
+To change what a member sees, change the policy numbers (or the address) on their record in InsureDirectory. The
+next access token carries the change.
 
 Without containers: `cd app && ./gradlew quarkusDev` (Java 25: `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64`),
-with `SAMPLE_CLIENT_SECRET` exported.
+with the settings from `.env` exported.
 
 ## How it works
 
 ### Sign-in: authorization code with PKCE (`web/SignIn`, `auth/AuthorizationServer`)
+
+**On Microsoft Entra ID:**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor B as Browser
+    participant S as Sample :8086
+    participant E as Entra
+
+    B->>S: GET /login
+    S->>E: OpenID Connect discovery (first time): endpoints, issuer, key address
+    S->>S: new session, random state, PKCE verifier and challenge = S256(verifier)
+    S-->>B: 303 to Entra's authorize endpoint: client_id, redirect_uri, state, code_challenge, scope (+ session cookie)
+    B->>E: email address, then the one-time code Entra emailed
+    E-->>B: redirect to S /callback?code&state
+    B->>S: GET /callback?code&state (with the session cookie)
+    S->>S: state matches this session's (one use, 10 minutes)
+    S->>E: token endpoint: code, redirect_uri, code_verifier, client secret
+    E-->>S: access_token (JWT, 60 to 90 min) + refresh_token
+    S->>E: signing keys (first time, or for an unknown kid)
+    S->>S: verify: RS256 signature, typ JWT, iss, aud acme-insurance-api, exp
+    S-->>B: 303 /policies
+```
+
+**On OpenLDAP**, the same steps with the token service in Entra's place:
 
 ```mermaid
 sequenceDiagram
@@ -117,38 +175,53 @@ sequenceDiagram
 
 - **state** stops a forged callback from signing the browser into someone else's session (CSRF).
 - **PKCE** makes a stolen code useless: redeeming it needs the verifier, which never leaves this server.
-- **The client secret** makes this a confidential client, so the token service also gives it refresh tokens.
-  Public clients (browser-only apps) get none and sign in again after 15 minutes.
-- The app reads the endpoints from the token service's metadata (`/.well-known/oauth-authorization-server`) and
-  checks that its issuer is `AUTH_SERVER_URL`.
+- **The client secret** makes this a confidential client. (The token service gives refresh tokens only to those; public,
+  browser-only clients sign in again after 15 minutes.)
+- The app reads the endpoints from Entra's discovery document at `ENTRA_AUTHORITY`, or from the token service's metadata
+  (`/.well-known/oauth-authorization-server`), whose issuer must be `AUTH_SERVER_URL`.
 
 ### Backend for frontend (`web/WebSessions`, `web/Pages`)
 
 The tokens stay on the server, in an in-memory session. The browser holds only a random session ID in an
 `HttpOnly`, `SameSite=Lax` cookie, so no script can read a token, and the pages run no script at all (the CSP
-forbids it). Each page uses the session's access token; within a minute of its expiry the app refreshes it. The
-token service refuses a refresh for a member locked, deactivated or reset since signing in, or after a password
-change, and the app then asks them to sign in again. Signing out forgets the session; the token service keeps no
-sign-in session of its own.
+forbids it). Each page uses the session's access token; within a minute of its expiry the app refreshes it. A
+refresh is refused for a member who has been locked or deactivated since signing in (by the token service also after a
+password reset or change), and the app then asks them to sign in again.
+
+Signing out forgets the session. Entra keeps a session of its own in the browser, so the app then goes to Entra's
+sign-out page; without that, the next sign-in would go straight through. Entra sends the browser back to `/callback`
+without a code, which shows the home page. The token service keeps no sign-in session.
 
 ### Verifying the JWT (`auth/AccessTokenVerifier`)
 
 A JWT is only base64: anyone can write one. The app believes a token only after jose4j has checked:
 
-- the **signature**: RS256 only, with a key from the token service's JWKS, picked by the token's `kid`
+- the **signature**: RS256 only, with a key the issuer publishes (Entra's or the token service's JWKS), picked by the token's `kid`
   (`alg: none` and HMAC tricks are refused);
-- **`typ: at+jwt`** (RFC 9068): an access token, not a refresh token signed by the same key;
-- **`iss`** is the token service, **`aud`** is `acmeinsurance`, and **`exp`** has not passed (30 s skew).
+- **`typ`**: `JWT` from Entra; `at+jwt` (RFC 9068) from the token service, an access token and not a refresh token signed
+  by the same key;
+- **`iss`** is the issuer in Entra's discovery document, or the token service;
+- **`aud`** is acme-insurance-api (Entra), or `acmeinsurance` (token service);
+- **`exp`** has not passed (30 s skew).
+
+The two kinds of token name some things differently, and `AccessTokenVerifier` reads both:
+
+| | Entra | Token service |
+|---|---|---|
+| User name | `uid` | `preferred_username` |
+| Features | `roles`: `tester`, or `feature.permission` | `features`: an object of feature names and permissions |
+| Policies | `policies`: a list, or one string | `policies`: a list |
+| Address | separate claims | an `address` object |
 
 ### Authorization (`policy/PolicyService`)
 
-One rule: a member sees a policy only when its number is in the token's `policies` claim. The token service puts
-that claim only in tokens of members and "other" users, so an agent or internal user who signs in is told the
+One rule: a member sees a policy only when its number is in the token's `policies` claim. Only
+members and "other" users hold policy numbers, so an agent or internal user who signs in is told the
 app is for policyholders (403). A number not in the claim answers 403 before the catalog is consulted, so the
 answer does not reveal whether someone else's policy exists. The policies database stands in for a policy system
 that holds the details and knows nothing about who may see them.
 
-A second rule covers maintenance: only a token whose `features` claim has `tester` may list, add, change or delete
+A second rule covers maintenance: only someone whose token has the `tester` feature may list, add, change or delete
 policies (`PolicyService.canMaintain`, checked again inside every maintenance method). Anyone else gets 403 on
 `/manage`. Each form carries a per-session CSRF token as well as relying on the SameSite=Lax cookie, and the pages
 still need no script: the coverages are rows of fields, with two empty rows to add more.
@@ -156,7 +229,9 @@ still need no script: the coverages are rows of fields, with two empty rows to a
 ### The same data as an API (`web/PolicyApi`)
 
 `/api/policies` and `/api/policies/{number}` act as a resource server (RFC 6750): no session, an access token on
-every request. Any client of the token service with a member's token can call them. For example, with the
+every request. With Entra, that is an access token for acme-insurance-api, which an application gets by signing a
+person in; there is no password grant to get one with curl. On OpenLDAP, any client of the token service with a member's
+token can call them. For example, with the
 sample confidential client `demo-app` of sf-ldap-sync (password grant, for trying things out):
 
 ```bash
@@ -186,7 +261,7 @@ insure-ldap-sample/
 │   └── src/test/java/                    FakeTokenService (signs real RS256 tokens), sign-in and API tests
 ├── ldap/                                 insure-sample-client.ldif, demo-members.ldif, demo-tester.ldif
 │                                         (with placeholders), tester-feature.ldif
-├── scripts/setup-ldap.sh                 registers them in sf-ldap-sync's OpenLDAP as the rootdn
+├── scripts/setup-ldap.sh                 OpenLDAP only: registers them in sf-ldap-sync's OpenLDAP as the rootdn
 ├── Containerfile, compose.yaml           host networking; the app listens on 127.0.0.1:8086
 └── .env.example
 ```
@@ -195,36 +270,24 @@ insure-ldap-sample/
 
 | Variable | Default | |
 |---|---|---|
-| `SAMPLE_CLIENT_SECRET` | (none) | the OAuth client secret registered by `setup-ldap.sh` |
-| `AUTH_SERVER_URL` | `http://localhost:8080` | the token service; must equal its issuer |
-| `AUTH_AUDIENCE` | `acmeinsurance` | sf-ldap-sync's `AUTH_AUDIENCE` |
+| `SAMPLE_CLIENT_SECRET` | (none) | token service: the OAuth client secret registered by `setup-ldap.sh`. Compose requires a value with Entra too |
+| `AUTH_SERVER_URL` | `http://localhost:8080` | token service: its address; must equal its issuer |
+| `AUTH_AUDIENCE` | `acmeinsurance` | token service: sf-ldap-sync's `AUTH_AUDIENCE` |
 | `SAMPLE_PUBLIC_URL` | `http://localhost:8086` | the redirect URI is this plus `/callback`, registered on the client |
-| `SAMPLE_CLIENT_ID` | `insure-sample` | |
-| `SAMPLE_AUTH` | `token-service` | `entra`: people sign in through Microsoft Entra ID with an emailed one-time code, and the app trusts Entra's access tokens (see below) |
-| `ENTRA_AUTHORITY`, `ENTRA_API_APP_ID`, `ENTRA_SAMPLE_CLIENT_ID`, `ENTRA_SAMPLE_CLIENT_SECRET` | (none) | written by sf-ldap-sync's `entra/setup.sh`; used with `SAMPLE_AUTH=entra` |
+| `SAMPLE_CLIENT_ID` | `insure-sample` | token service: the client ID |
+| `SAMPLE_AUTH` | `token-service` | `entra`: people sign in through Microsoft Entra ID with an emailed one-time code, and the app trusts Entra's access tokens |
+| `ENTRA_AUTHORITY`, `ENTRA_API_APP_ID`, `ENTRA_SAMPLE_CLIENT_ID`, `ENTRA_SAMPLE_CLIENT_SECRET` | (none) | Entra: written by sf-ldap-sync's `entra/setup.sh` |
 | `SAMPLE_DB_PATH` | `data/policies.db` | the policies database (compose: `/app/data/policies.db` on a volume) |
 | `SAMPLE_HOST`, `SAMPLE_PORT` | `127.0.0.1`, `8086` | where the app listens |
 | `LOG_JSON` | `false` | `true` writes every log line as JSON, however the app is started |
 | `HTTP_LOG_ENABLED` | `true` | `false` stops the request and response lines |
 | `HTTP_LOG_MAX_BODY_LENGTH` | `4096` | longest body logged, in characters (after masking) |
 
-The compose file uses host networking so the app calls the token service at the same `http://localhost:8080`
+With Entra, the redirect URI must also be listed in sf-ldap-sync's `entra/tenant.json`.
+
+The compose file uses host networking so that, on OpenLDAP, the app calls the token service at the same `http://localhost:8080`
 the browser uses, which is also the issuer in every token. On a real deployment both would be one public HTTPS
 URL, and the session cookie gets `Secure` automatically when `SAMPLE_PUBLIC_URL` is `https:`.
-
-## Signing in through Microsoft Entra ID (`SAMPLE_AUTH=entra`)
-
-With sf-ldap-sync on Entra ID (its `docs/entra.md`, branch `feat/use-entra`), `SAMPLE_AUTH=entra` sends people to
-Entra's sign-in page instead of the token service's. They sign in with a one-time code emailed to them. The app
-reads Entra's OpenID Connect discovery document (`ENTRA_AUTHORITY`), asks for acme-insurance-api's `access` scope,
-and checks Entra's access tokens: RS256 from Entra's keys, typ `JWT`, Entra's issuer, audience acme-insurance-api.
-Entra puts our attributes in the token through a claims-mapping policy: `uid`, `user_type`, `policies`, `name`,
-`email`, `phone_number` and the address as separate claims (`street_address`, `address_line2`, `locality`,
-`region`, `postal_code`). Features arrive as `roles`: `tester`, or `feature.permission`. The rules do not change:
-a policy number must be in `policies`, and `/manage` needs `tester`.
-
-Signing out ends the session here and then goes to Entra's sign-out page, because Entra keeps a session of its own
-in the browser. Entra sends the browser back to `/callback` without a code, which shows the home page.
 
 ## Logging
 
@@ -239,8 +302,8 @@ request and its response, that share a **trace ID**:
 
 - **Trace ID.** 32 hex digits, new for each request unless the caller sends a W3C `traceparent` header. It is in
   the MDC for every line logged while the request is answered (the `[...]` in the text format), and in the
-  `X-Trace-Id` response header. The app sends it on to the token service as `traceparent`, so sf-ldap-sync's log
-  shows the same ID for the code redemption and refreshes.
+  `X-Trace-Id` response header. The app sends it on to the sign-in service as `traceparent`; with the token
+  service, sf-ldap-sync's log shows the same ID for the code redemption and refreshes.
 - **Client.** The first address of `X-Forwarded-For` (or of an RFC 7239 `Forwarded` header) when a proxy sent
   one, with the connection's address beside it (`via`), since anyone who reaches the app directly can forge those
   headers; otherwise the connection's address.
@@ -258,7 +321,8 @@ request and its response, that share a **trace ID**:
 
 ## Tests
 
-`cd app && ./gradlew build` runs 44 tests against `FakeTokenService`, a JDK HTTP server that publishes metadata
+`cd app && ./gradlew build` runs 46 tests, which need no tenant and no directory. `EntraClaimsTest` and
+`EntraSignOutTest` cover Entra's token shapes and sign-out. Most run against `FakeTokenService`, a JDK HTTP server that publishes metadata
 and a JWKS and checks the client secret, redirect URI and PKCE verifier as the real token service does. They
 cover the redirect to the login page, state and PKCE failures, a member seeing only their policies, an agent
 turned away, refresh before expiry and a refused refresh, and the API refusing forged, unsigned, expired,
@@ -277,8 +341,8 @@ coverage from both the plain and the `@QuarkusTest` tests (`build/reports/jacoco
 ## What a production app would add
 
 Sessions in a shared store (not memory) with more than one instance, and HTTPS everywhere. A Quarkus app could
-also hand the code flow and token checks to the `quarkus-oidc` extension, configured with explicit endpoints
-(the token service publishes RFC 8414 metadata, not OpenID Connect discovery). This sample writes each step out
+also hand the code flow and token checks to the `quarkus-oidc` extension, which works with Entra's discovery document
+(the token service publishes only RFC 8414 metadata and would need explicit endpoints). This sample writes each step out
 so it can be read.
 
 ## License
