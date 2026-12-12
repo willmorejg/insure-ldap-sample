@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
@@ -103,50 +104,35 @@ public class AccessTokenVerifier {
      * or Entra's (uid, roles, flat address claims from the claims-mapping policy; policies may be one string).
      */
     static Member member(final JwtClaims c) throws MalformedClaimException {
-        final List<String> policies = strings(c, CLAIM_POLICIES);
-        final String username = c.hasClaim(CLAIM_UID) ? c.getStringClaimValue(CLAIM_UID)
-                : c.getStringClaimValue(CLAIM_PREFERRED_USERNAME);
+        final String username = c.getStringClaimValue(c.hasClaim(CLAIM_UID) ? CLAIM_UID : CLAIM_PREFERRED_USERNAME);
         return new Member(c.getSubject(), username,
                 c.getStringClaimValue(CLAIM_NAME), c.getStringClaimValue(CLAIM_EMAIL),
-                c.getStringClaimValue(CLAIM_USER_TYPE), policies == null ? null : List.copyOf(policies), features(c),
+                c.getStringClaimValue(CLAIM_USER_TYPE), strings(c, CLAIM_POLICIES).orElse(null),
+                features(c).orElse(null),
                 c.getStringClaimValue(CLAIM_PHONE_NUMBER), address(c),
                 Instant.ofEpochSecond(c.getExpirationTime().getValue()),
                 Collections.unmodifiableMap(new LinkedHashMap<>(c.getClaimsMap())));
     }
 
-    /** A claim holding a list of strings or a single string; null when the token has none. */
-    private static List<String> strings(final JwtClaims c, final String name) throws MalformedClaimException {
+    /** A claim holding a list of strings or a single string; empty when the token has no such claim. */
+    private static Optional<List<String>> strings(final JwtClaims c, final String name)
+            throws MalformedClaimException {
         if (!c.hasClaim(name)) {
-            return null;
+            return Optional.empty();
         }
         if (c.getClaimValue(name) instanceof final String one) {
-            return one.isBlank() ? List.of() : List.of(one);
+            return Optional.of(one.isBlank() ? List.of() : List.of(one));
         }
-        return List.copyOf(c.getStringListClaimValue(name));
+        return Optional.of(List.copyOf(c.getStringListClaimValue(name)));
     }
 
     /**
      * The features: the token service's features claim (an object of feature names, each with a list of permission
-     * names), or Entra's roles claim (feature.permission, or the feature alone).
+     * names), or Entra's roles claim. Empty when the token has neither.
      */
-    private static Map<String, List<String>> features(final JwtClaims c) throws MalformedClaimException {
+    private static Optional<Map<String, List<String>>> features(final JwtClaims c) throws MalformedClaimException {
         if (!c.hasClaim(CLAIM_FEATURES)) {
-            final List<String> roles = strings(c, CLAIM_ROLES);
-            if (roles == null) {
-                return null;
-            }
-            final Map<String, List<String>> out = new LinkedHashMap<>();
-            for (final String r : roles) {
-                final int dot = r.indexOf('.');
-                final List<String> perms = out.computeIfAbsent(dot < 0 ? r : r.substring(0, dot),
-                        k -> new ArrayList<>());
-                if (dot >= 0) {
-                    perms.add(r.substring(dot + 1));
-                }
-            }
-            final Map<String, List<String>> frozen = new LinkedHashMap<>();
-            out.forEach((k, v) -> frozen.put(k, List.copyOf(v)));
-            return Collections.unmodifiableMap(frozen);
+            return strings(c, CLAIM_ROLES).map(AccessTokenVerifier::fromRoles);
         }
         if (!(c.getClaimValue(CLAIM_FEATURES) instanceof final Map<?, ?> f)) {
             throw new MalformedClaimException("The features claim is not an object.");
@@ -159,6 +145,21 @@ public class AccessTokenVerifier {
             }
             out.put(name, perms.stream().map(String.class::cast).toList());
         }
+        return Optional.of(Collections.unmodifiableMap(out));
+    }
+
+    /** Entra's roles, each feature.permission or the feature alone, as features with their permissions. */
+    private static Map<String, List<String>> fromRoles(final List<String> roles) {
+        final Map<String, List<String>> out = new LinkedHashMap<>();
+        for (final String r : roles) {
+            final int dot = r.indexOf('.');
+            final List<String> perms = out.computeIfAbsent(dot < 0 ? r : r.substring(0, dot),
+                    k -> new ArrayList<>());
+            if (dot >= 0) {
+                perms.add(r.substring(dot + 1));
+            }
+        }
+        out.replaceAll((k, v) -> List.copyOf(v));
         return Collections.unmodifiableMap(out);
     }
 
