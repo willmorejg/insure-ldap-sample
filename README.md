@@ -10,7 +10,7 @@
 
 
 A deliberately small app that shows how an application uses the Acme Insurance directory, Microsoft Entra ID, set up by
-[`../sf-ldap-sync`](../sf-ldap-sync), for **authentication** (who signed in) and **authorization** (what they may see),
+[`../sf-ldap-sync`](https://github.com/willmorejg/sf-ldap-sync)), for **authentication** (who signed in) and **authorization** (what they may see),
 with OpenID Connect, OAuth 2.0 and JWT access tokens. A member signs in and sees their insurance policies, and only theirs.
 
 The app keeps no passwords and no user table, and it never asks the directory anything. Everything it knows about
