@@ -58,6 +58,8 @@ service on http://localhost:8080 and the entries `scripts/setup-ldap.sh` adds.
   (the CSP forbids it).
 - Secrets live in `.env` only (never committed, never printed). `setup-ldap.sh` passes them on stdin or through
   the environment; slapd hashes them (Argon2).
+- On Azure (2026-12-13; sf-ldap-sync `docs/azure.md`; not yet run there): sf-ldap-sync's `azure/main.bicep` runs the image that
+  `.github/workflows/image.yml` publishes from `main`. A new required setting must be added to that template too.
 - The client's redirect URI (`ldap/insure-sample-client.ldif`) must equal `SAMPLE_PUBLIC_URL` + `/callback`.
 - The request log never writes headers, and masks before it cuts a body to length. A new field that holds a
   secret needs a name the masking rules catch (password, secret, ...token) or an entry in `http-log.masked-keys`.
