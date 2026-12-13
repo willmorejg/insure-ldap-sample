@@ -53,6 +53,13 @@ still the default when `SAMPLE_AUTH` is not set. What the app may show does not 
 For several test people with one mailbox, use tagged addresses such as `you+member@example.com`. To try **Manage
 policies**, add someone as an "other" user with the `tester` feature.
 
+### On Azure
+
+sf-ldap-sync's `azure/deploy.sh` puts this app and InsureDirectory on Azure Container Apps (its
+[docs/azure.md](../sf-ldap-sync/docs/azure.md)). The **Container image** workflow here publishes the image it uses,
+`ghcr.io/willmorejg/insure-ldap-sample`, when a change reaches `main`. Changed policies are lost there whenever the app
+stops.
+
 ### On OpenLDAP
 
 1. Start sf-ldap-sync with `DIRECTORY=ldap` (`podman-compose up -d` there). The token service must answer on http://localhost:8080.
@@ -283,7 +290,8 @@ insure-ldap-sample/
 | `HTTP_LOG_ENABLED` | `true` | `false` stops the request and response lines |
 | `HTTP_LOG_MAX_BODY_LENGTH` | `4096` | longest body logged, in characters (after masking) |
 
-With Entra, the redirect URI must also be listed in sf-ldap-sync's `entra/tenant.json`.
+With Entra, the redirect URI must also be listed in sf-ldap-sync's `entra/tenant.json`. The one on Azure comes from
+`AZURE_SAMPLE_URL` in `.env`, which `azure/deploy.sh` writes; the app itself does not read it.
 
 The compose file uses host networking so that, on OpenLDAP, the app calls the token service at the same `http://localhost:8080`
 the browser uses, which is also the issuer in every token. On a real deployment both would be one public HTTPS
